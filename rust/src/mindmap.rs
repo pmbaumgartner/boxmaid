@@ -12,10 +12,10 @@
 //!      └── Research
 //! ```
 
-use crate::canvas::{Canvas, LineStyle, BIT_DOWN};
+use crate::canvas::{LineStyle, BIT_DOWN};
 use crate::re::{group, lazy_re};
 use crate::text::{label, max_width, wrap};
-use crate::{Drawn, Error, Options, Role};
+use crate::{Drawn, Error, RenderOptions, Role};
 
 lazy_re!(MIND_SHAPE, r"^[^\[\(\{\)]*?(\(\(|\(-|\)\)|\(|\[|\{\{|\))(.*?)(\)\)|-\)|\(\(|\)|\]|\}\}|\()$");
 
@@ -40,7 +40,7 @@ struct Line {
     depth: i64,
 }
 
-pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render(_body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     let mut nodes: Vec<MindNode> = vec![];
     let mut stack: Vec<usize> = vec![];
     for raw in rest.split('\n') {
@@ -97,7 +97,7 @@ pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
     let rn = root_text.len() as i64;
     let box_w = max_width(&root_text) + 4;
     let indent = box_w / 2;
-    let mut cv = Canvas::new(indent + text_w + box_w + 8, rn + lines.len() as i64 + 3, opt.ascii);
+    let mut cv = opt.canvas(indent + text_w + box_w + 8, rn + lines.len() as i64 + 3)?;
     cv.draw_box(0, 0, box_w, rn + 2, LineStyle::Solid, true, false, Role::Node, "");
     for (i, t) in root_text.iter().enumerate() {
         cv.text(2, 1 + i as i64, t, Role::NodeText, "", true);

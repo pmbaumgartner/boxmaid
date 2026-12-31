@@ -222,7 +222,10 @@ func renderBlock(_, rest string, opt Options) (*Picture, string, error) {
 		gapY = most + 2
 		W, H = place(root, 0, 0)
 	}
-	cv := newCanvas(W+2, H+3+gapY, opt.ASCII)
+	cv := opt.canvas(W+2, H+3+gapY)
+	if cv == nil {
+		return nil, "", errCells
+	}
 	var draw func(g *blockGrid)
 	draw = func(g *blockGrid) {
 		for _, it := range g.items {

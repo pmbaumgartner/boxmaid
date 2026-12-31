@@ -304,7 +304,10 @@ func renderSequence(src string, opt Options) (*Picture, string, error) {
 	}
 	var best *Picture
 	for _, wrapAt := range []int{40, 28, 20, 14} {
-		pic := p.draw(wrapAt, opt.ASCII)
+		pic := p.draw(wrapAt, opt)
+		if pic == nil {
+			return nil, "", errCells
+		}
 		if opt.Width <= 0 || pic.W <= opt.Width {
 			return pic, p.title, nil
 		}
@@ -315,7 +318,7 @@ func renderSequence(src string, opt Options) (*Picture, string, error) {
 	return best, p.title, nil
 }
 
-func (p *seqParser) draw(wrapAt int, ascii bool) *Picture {
+func (p *seqParser) draw(wrapAt int, opt Options) *Picture {
 	parts := p.parts
 	n := len(parts)
 	for _, q := range parts {
@@ -494,7 +497,10 @@ func (p *seqParser) draw(wrapAt int, ascii bool) *Picture {
 	if hasGroups {
 		H++
 	}
-	cv := newCanvas(W+2, H+2, ascii)
+	cv := opt.canvas(W+2, H+2)
+	if cv == nil {
+		return nil
+	}
 	// Participant groups.
 	for _, q := range parts {
 		if g := q.group; g != nil && q.idx == g.first {

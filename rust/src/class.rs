@@ -7,10 +7,9 @@
 use std::collections::HashMap;
 
 use crate::graph::{dir_of, Edge, Graph, Head, LineStyle, Shape, ROOT};
-use crate::layout::fit_graph;
 use crate::re::{group, lazy_re};
 use crate::text::label;
-use crate::{Drawn, Error, Options};
+use crate::{Error, Parsed, RenderOptions};
 
 lazy_re!(
     CLASS_REL,
@@ -33,9 +32,9 @@ struct ClassInfo {
     annotations: Vec<String>,
 }
 
-pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn parse(_body: &str, rest: &str, _opt: &RenderOptions) -> Parsed {
     let g = parse_class(rest)?;
-    Ok((fit_graph(&g, opt), String::new()))
+    Ok((g, String::new()))
 }
 
 /// The class named id (with ~generics~), created in cluster c when new;

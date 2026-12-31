@@ -25,7 +25,6 @@ use std::collections::HashMap;
 
 pub(crate) mod aligned;
 
-pub(crate) use crate::draw::fit_graph;
 use crate::draw::EndMark;
 use crate::graph::{Edge, Graph, Head, LineStyle, Shape};
 use crate::text::{max_width, wrap};
@@ -612,7 +611,7 @@ impl<'g> Level<'g> {
                     d.kind = Kind::Label;
                     // A single entry label has a whole row to itself.
                     let entry = align && self.items[a].osize == 1 && self.items[a].rank == self.lo && self.items[a].downs.is_empty();
-                    d.lines = wrap(&self.edges[li].label, if entry { crate::draw::WRAPS[0] } else { 12.max(self.wrap - 4) });
+                    d.lines = wrap(&self.edges[li].label, if entry { crate::fit::WRAPS[0] } else { 12.max(self.wrap - 4) });
                     (d.w, d.h) = (max_width(&d.lines), d.lines.len() as i64);
                     if lr {
                         d.w += 2;

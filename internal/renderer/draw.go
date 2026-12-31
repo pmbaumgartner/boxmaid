@@ -375,42 +375,6 @@ func (l *level) drawLoops(cv *canvas, it *item, x, y, w, h int) {
 	}
 }
 
-var graphWraps = [...]int{28, 20, 14}
-
-// fitGraph lays a graph out in the author's direction, wrapping labels
-// tighter and then trying the other direction until it fits the width.
-func fitGraph(parse func() (*graph, error), opt Options) (*Picture, error) {
-	g, err := parse()
-	if err != nil {
-		return nil, err
-	}
-	if opt.Layout == LayoutStraight || opt.Layout == LayoutCompact {
-		if p := fitAligned(g, opt); p != nil {
-			return p, nil
-		}
-	}
-	dirs := []string{g.dir}
-	switch g.dir {
-	case "LR", "RL":
-		dirs = append(dirs, "TB")
-	default:
-		dirs = append(dirs, "LR")
-	}
-	var best *Picture
-	for _, d := range dirs {
-		for _, w := range graphWraps {
-			p := layoutGraph(g, d, w, opt.ASCII)
-			if opt.Width <= 0 || p.W <= opt.Width {
-				return p, nil
-			}
-			if best == nil || p.W < best.W {
-				best = p
-			}
-		}
-	}
-	return best, nil
-}
-
 // endMark is a multiplicity waiting to be written beside the end of a line.
 type endMark struct {
 	text      string

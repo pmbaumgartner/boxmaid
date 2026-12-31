@@ -100,7 +100,10 @@ func renderMindmap(_, rest string, opt Options) (*Picture, string, error) {
 	rootText := wrap(root.text, textW)
 	boxW := maxWidth(rootText) + 4
 	indent := boxW / 2
-	cv := newCanvas(indent+textW+boxW+8, len(rootText)+len(lines)+3, opt.ASCII)
+	cv := opt.canvas(indent+textW+boxW+8, len(rootText)+len(lines)+3)
+	if cv == nil {
+		return nil, "", errCells
+	}
 	cv.box(0, 0, boxW, len(rootText)+2, lineSolid, true, false, RoleNode, "")
 	for i, t := range rootText {
 		cv.text(2, 1+i, t, RoleNodeText, "", true)

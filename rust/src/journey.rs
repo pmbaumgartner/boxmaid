@@ -1,11 +1,10 @@
 //! User journeys: each section, then its tasks with their score (1–5) as a
 //! bar coloured from bad to good, and who takes part.
 
-use crate::canvas::Canvas;
 use crate::re::lazy_re;
 use crate::text::width;
 use crate::width::truncate;
-use crate::{Drawn, Error, Options, Role};
+use crate::{Drawn, Error, RenderOptions, Role};
 
 lazy_re!(JOURNEY_TASK, r"^(.+?)\s*:\s*(\d+)\s*(?::\s*(.*))?$");
 
@@ -16,7 +15,7 @@ struct Task {
     actors: String,
 }
 
-pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render(_body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     let (mut title, mut section) = (String::new(), String::new());
     let mut tasks: Vec<Task> = vec![];
     for raw in rest.split('\n') {
@@ -56,7 +55,7 @@ pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
             last = Some(&t.section);
         }
     }
-    let mut cv = Canvas::new(name_w + 80, rows + 1, opt.ascii);
+    let mut cv = opt.canvas(name_w + 80, rows + 1)?;
     let mut y = 0;
     let mut last: Option<&str> = None;
     for t in &tasks {

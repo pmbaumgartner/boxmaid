@@ -29,6 +29,7 @@ mod dates;
 mod draw;
 mod entities;
 mod er;
+mod fit;
 mod flowchart;
 mod flows;
 mod gantt;
@@ -204,7 +205,58 @@ impl std::error::Error for Error {}
 /// What a renderer gives back: the picture and a title found in the source.
 pub(crate) type Drawn = Result<(Picture, String), Error>;
 
-type Renderer = fn(body: &str, rest: &str, opt: &Options) -> Drawn;
+/// Preferred direction for a graph preview. Width fitting may turn the graph.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Direction {
+    /// Start in the direction declared by the diagram.
+    #[default]
+    Auto,
+    /// Prefer top to bottom.
+    Vertical,
+    /// Prefer left to right.
+    Horizontal,
+}
+
+/// Extra settings for a preview that can fall back to showing its source.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PreviewOptions {
+    /// Placement policy for small flowcharts and state diagrams.
+    pub layout: Layout,
+    /// Preferred direction for flowcharts, states, class, ER and requirement diagrams.
+    pub direction: Direction,
+    /// Include the other axis when both orientations fit.
+    pub alternate: bool,
+    /// Maximum parsed graph edges, including grouped links. Zero means unlimited.
+    pub max_edges: usize,
+    /// Maximum cells per canvas, including margins. Zero means unlimited.
+    pub max_cells: usize,
+}
+
+/// The selected drawing and, when requested and available, another orientation.
+#[derive(Debug)]
+pub struct Preview {
+    /// Best fit, which may be wider than requested.
+    pub primary: Picture,
+    /// Other orientation if it fits.
+    pub alternate: Option<Picture>,
+    /// Number of edges after expanding graph syntax. Zero for non-graph kinds.
+    pub edges: usize,
+}
+
+pub(crate) struct RenderOptions {
+    width: usize,
+    ascii: bool,
+    layout: Layout,
+    preview: Option<PreviewOptions>,
+}
+
+type Parsed = Result<(graph::Graph, String), Error>;
+
+#[derive(Clone, Copy)]
+enum Renderer {
+    Graph(fn(&str, &str, &RenderOptions) -> Parsed),
+    Chart(fn(&str, &str, &RenderOptions) -> Drawn),
+}
 
 static KINDS: LazyLock<BTreeMap<&'static str, (&'static str, Renderer)>> = LazyLock::new(|| {
     let mut m: BTreeMap<&'static str, (&'static str, Renderer)> = BTreeMap::new();
@@ -213,28 +265,28 @@ static KINDS: LazyLock<BTreeMap<&'static str, (&'static str, Renderer)>> = LazyL
             m.insert(h, (name, r));
         }
     };
-    reg("flowchart", flowchart::render, &["flowchart", "graph", "flowchart-elk"]);
-    reg("state", state::render, &["stateDiagram", "stateDiagram-v2"]);
-    reg("c4", c4::render, &["C4Context", "C4Container", "C4Component", "C4Dynamic", "C4Deployment"]);
-    reg("sequence", sequence::render, &["sequenceDiagram"]);
-    reg("class", class::render, &["classDiagram", "classDiagram-v2"]);
-    reg("er", er::render, &["erDiagram"]);
-    reg("gantt", gantt::render, &["gantt"]);
-    reg("journey", journey::render, &["journey"]);
-    reg("timeline", timeline::render, &["timeline"]);
-    reg("mindmap", mindmap::render, &["mindmap"]);
-    reg("gitgraph", gitgraph::render, &["gitGraph"]);
-    reg("quadrant", charts::render_quadrant, &["quadrantChart"]);
-    reg("xychart", charts::render_xychart, &["xychart-beta", "xychart"]);
-    reg("kanban", kanban::render_kanban, &["kanban"]);
-    reg("packet", kanban::render_packet, &["packet-beta", "packet"]);
-    reg("sankey", flows::render_sankey, &["sankey-beta", "sankey"]);
-    reg("radar", flows::render_radar, &["radar-beta", "radar"]);
-    reg("treemap", flows::render_treemap, &["treemap-beta", "treemap"]);
-    reg("requirement", requirement::render_requirement, &["requirementDiagram"]);
-    reg("architecture", requirement::render_architecture, &["architecture-beta", "architecture"]);
-    reg("block", block::render, &["block-beta", "block"]);
-    reg("pie", pie::render, &["pie"]);
+    reg("flowchart", Renderer::Graph(flowchart::parse), &["flowchart", "graph", "flowchart-elk"]);
+    reg("state", Renderer::Graph(state::parse), &["stateDiagram", "stateDiagram-v2"]);
+    reg("c4", Renderer::Graph(c4::parse), &["C4Context", "C4Container", "C4Component", "C4Dynamic", "C4Deployment"]);
+    reg("sequence", Renderer::Chart(sequence::render), &["sequenceDiagram"]);
+    reg("class", Renderer::Graph(class::parse), &["classDiagram", "classDiagram-v2"]);
+    reg("er", Renderer::Graph(er::parse), &["erDiagram"]);
+    reg("gantt", Renderer::Chart(gantt::render), &["gantt"]);
+    reg("journey", Renderer::Chart(journey::render), &["journey"]);
+    reg("timeline", Renderer::Chart(timeline::render), &["timeline"]);
+    reg("mindmap", Renderer::Chart(mindmap::render), &["mindmap"]);
+    reg("gitgraph", Renderer::Chart(gitgraph::render), &["gitGraph"]);
+    reg("quadrant", Renderer::Chart(charts::render_quadrant), &["quadrantChart"]);
+    reg("xychart", Renderer::Chart(charts::render_xychart), &["xychart-beta", "xychart"]);
+    reg("kanban", Renderer::Chart(kanban::render_kanban), &["kanban"]);
+    reg("packet", Renderer::Chart(kanban::render_packet), &["packet-beta", "packet"]);
+    reg("sankey", Renderer::Chart(flows::render_sankey), &["sankey-beta", "sankey"]);
+    reg("radar", Renderer::Chart(flows::render_radar), &["radar-beta", "radar"]);
+    reg("treemap", Renderer::Chart(flows::render_treemap), &["treemap-beta", "treemap"]);
+    reg("requirement", Renderer::Graph(requirement::parse_requirement), &["requirementDiagram"]);
+    reg("architecture", Renderer::Graph(requirement::parse_architecture), &["architecture-beta", "architecture"]);
+    reg("block", Renderer::Chart(block::render), &["block-beta", "block"]);
+    reg("pie", Renderer::Chart(pie::render), &["pie"]);
     m
 });
 
@@ -261,6 +313,17 @@ pub fn render(src: &str, opt: &Options) -> Result<Picture, Error> {
 /// nested groups, special shapes and other diagram kinds use the standard layout.
 /// Fitting is best-effort. Check [`Picture::w`] against the requested width.
 pub fn render_with_layout(src: &str, opt: &Options, layout: Layout) -> Result<Picture, Error> {
+    Ok(render_inner(src, opt, layout, None)?.primary)
+}
+
+/// Parse once and fit a source-backed preview. Rejects budget violations,
+/// incomplete flow and state links, lost arrowheads or edge labels, skipped
+/// pie slices and git graphs with omitted IDs. This is not a syntax validator.
+pub fn render_preview(src: &str, opt: &Options, preview: &PreviewOptions) -> Result<Preview, Error> {
+    render_inner(src, opt, preview.layout, Some(*preview))
+}
+
+fn render_inner(src: &str, opt: &Options, layout: Layout, preview: Option<PreviewOptions>) -> Result<Preview, Error> {
     let (body, title) = clean(src);
     let (header, rest) = detect(&body);
     if header.is_empty() {
@@ -269,15 +332,27 @@ pub fn render_with_layout(src: &str, opt: &Options, layout: Layout) -> Result<Pi
     let Some(&(name, draw)) = KINDS.get(header.as_str()) else {
         return Err(Error::Unsupported(header));
     };
-    let (mut p, t) = match (layout, name) {
-        (Layout::Standard, _) => draw(&body, &rest, opt)?,
-        (_, "state") => (layout::aligned::fit(state::parse_state(&rest)?, opt, layout), String::new()),
-        (_, "flowchart") => (layout::aligned::fit(flowchart::parse_flowchart(&body)?, opt, layout), String::new()),
-        _ => draw(&body, &rest, opt)?,
+    let aligned = matches!(name, "flowchart" | "state");
+    let opt = RenderOptions { width: opt.width, ascii: opt.ascii, layout: if aligned { layout } else { Layout::Standard }, preview };
+    let (mut result, t) = match draw {
+        Renderer::Graph(parse) => {
+            let (g, t) = parse(&body, &rest, &opt)?;
+            (fit::fit_graph(g, &opt, name)?, t)
+        }
+        Renderer::Chart(render) => {
+            if preview.is_some() && name == "gitgraph" {
+                return Err(Error::Parse("git graph omits commit IDs".into()));
+            }
+            let (primary, t) = render(&body, &rest, &opt)?;
+            (Preview { primary, alternate: None, edges: 0 }, t)
+        }
     };
-    p.kind = name.to_string();
-    p.title = if title.is_empty() { t } else { title };
-    Ok(p)
+    let title = if title.is_empty() { t } else { title };
+    for p in std::iter::once(&mut result.primary).chain(&mut result.alternate) {
+        p.kind = name.to_string();
+        p.title.clone_from(&title);
+    }
+    Ok(result)
 }
 
 /// The diagram headers boxmaid draws ("flowchart", "sequenceDiagram", …),

@@ -1,10 +1,10 @@
 //! Kanban boards and packet diagrams.
 
-use crate::canvas::{Canvas, LineStyle};
+use crate::canvas::LineStyle;
 use crate::charts::trunc;
 use crate::re::{group, lazy_re};
 use crate::text::{label, width, wrap};
-use crate::{Drawn, Error, Options, Role};
+use crate::{Drawn, Error, RenderOptions, Role};
 
 lazy_re!(KANBAN_ITEM, r"^([\w-]+)?\s*(?:\[(.*?)\])?\s*(?:@\{(.*)\})?\s*$");
 lazy_re!(KANBAN_META, r#"(\w+)\s*:\s*('[^']*'|"[^"]*"|[^,}]+)"#);
@@ -24,7 +24,7 @@ struct Column {
 /// Draws the columns side by side, each with its cards (and their ticket,
 /// assignee and priority); columns that don't fit the width wrap to a new
 /// row of columns.
-pub(crate) fn render_kanban(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render_kanban(_body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     let mut cols: Vec<Column> = vec![];
     let mut col_indent: Option<usize> = None;
     for raw in rest.split('\n') {
@@ -82,7 +82,7 @@ pub(crate) fn render_kanban(_body: &str, rest: &str, opt: &Options) -> Drawn {
         }
         total += band_h[bi] + 1;
     }
-    let mut cv = Canvas::new(per_row * (col_w + 1) + 1, total + 1, opt.ascii);
+    let mut cv = opt.canvas(per_row * (col_w + 1) + 1, total + 1)?;
     let mut y0 = 0;
     for (bi, band) in bands.iter().enumerate() {
         for (ci, c) in band.iter().enumerate() {
@@ -122,7 +122,7 @@ fn priority_role(p: &str) -> Role {
 
 /// Draws a packet's fields as boxes on rows of 32 bits, with the bit
 /// numbers above each row.
-pub(crate) fn render_packet(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render_packet(_body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     struct Field {
         lo: i64,
         hi: i64,
@@ -160,7 +160,7 @@ pub(crate) fn render_packet(_body: &str, rest: &str, opt: &Options) -> Drawn {
         cell_w = 1.max(3.min((opt.width as i64 - 1) / BITS_PER_ROW));
     }
     let rows = (next + BITS_PER_ROW - 1) / BITS_PER_ROW;
-    let mut cv = Canvas::new(BITS_PER_ROW * cell_w + 2, rows * 4 + 1, opt.ascii);
+    let mut cv = opt.canvas(BITS_PER_ROW * cell_w + 2, rows * 4 + 1)?;
     for r in 0..rows {
         let y = r * 4;
         for f in &fields {

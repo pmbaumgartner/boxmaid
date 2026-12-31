@@ -4,7 +4,7 @@
 
 use crate::asciitext::ascii_grapheme;
 use crate::width::graphemes;
-use crate::{Cell, Picture, Role};
+use crate::{Cell, Error, Picture, RenderOptions, Role};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum LineStyle {
@@ -52,12 +52,18 @@ fn role_priority(r: Role) -> i32 {
     }
 }
 
-impl Canvas {
-    pub fn new(w: i64, h: i64, ascii: bool) -> Canvas {
+impl RenderOptions {
+    pub(crate) fn canvas(&self, w: i64, h: i64) -> Result<Canvas, Error> {
         let (w, h) = (w.max(0), h.max(0));
-        Canvas { w, h, cells: vec![vec![CCell::default(); w as usize]; h as usize], ascii }
+        let limit = self.preview.map_or(0, |p| p.max_cells);
+        if limit > 0 && w.max(1) as usize > limit / h.max(1) as usize {
+            return Err(Error::Parse("drawing exceeds cell limit".into()));
+        }
+        Ok(Canvas { w, h, cells: vec![vec![CCell::default(); w as usize]; h as usize], ascii: self.ascii })
     }
+}
 
+impl Canvas {
     pub fn at(&mut self, x: i64, y: i64) -> Option<&mut CCell> {
         if x < 0 || y < 0 || x >= self.w || y >= self.h {
             return None;

@@ -1,5 +1,9 @@
 package renderer
 
+import "errors"
+
+var errCells = errors.New("drawing exceeds cell limit")
+
 // canvas is a grid being drawn on. Lines are recorded as directions per
 // cell (up, down, left, right) and turned into box-drawing characters at the
 // end, so crossings, junctions and corners join up whatever drew them.
@@ -30,8 +34,11 @@ const (
 	bitRight
 )
 
-func newCanvas(w, h int, ascii bool) *canvas {
-	c := &canvas{w: w, h: h, ascii: ascii}
+func (opt Options) canvas(w, h int) *canvas {
+	if w < 0 || h < 0 || opt.MaxCells > 0 && max(w, 1) > opt.MaxCells/max(h, 1) {
+		return nil
+	}
+	c := &canvas{w: w, h: h, ascii: opt.ASCII}
 	c.cells = make([][]ccell, h)
 	for y := range c.cells {
 		c.cells[y] = make([]ccell, w)

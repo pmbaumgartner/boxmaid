@@ -3,10 +3,9 @@
 use std::collections::HashMap;
 
 use crate::graph::{dir_of, Edge, Graph, Head, LineStyle, Shape, ROOT};
-use crate::layout::fit_graph;
 use crate::re::{group, lazy_re};
 use crate::text::{label, split_top_level};
-use crate::{Drawn, Error, Options};
+use crate::{Error, Parsed, RenderOptions};
 
 lazy_re!(FLOW_HEADER, r"^\s*(?:flowchart|graph)(?:-elk)?\b\s*(TB|TD|BT|LR|RL|<|>|\^|v)?\s*;?\s*(.*)$");
 lazy_re!(EDGE_PLAIN, r"^(<|o|x)?(?:(-{2,})|(={2,})|(-\.+-)|(~{3,}))(>|o|x)?");
@@ -19,13 +18,13 @@ lazy_re!(EDGE_ID, r"^[A-Za-z0-9_]+@");
 lazy_re!(META_STMT, r"^([A-Za-z0-9_]+)@\{(.*)\}$");
 lazy_re!(STYLE_KV, r"(stroke|fill|color)\s*:\s*(#[0-9a-fA-F]{3,8}|[a-zA-Z]+)");
 
-pub(crate) fn render(body: &str, _rest: &str, opt: &Options) -> Drawn {
-    let g = parse_flowchart(body)?;
-    Ok((fit_graph(&g, opt), String::new()))
+pub(crate) fn parse(body: &str, _rest: &str, opt: &RenderOptions) -> Parsed {
+    let g = parse_flowchart(body, opt.preview)?;
+    Ok((g, String::new()))
 }
 
 /// Reads a flowchart (or graph) definition.
-pub(crate) fn parse_flowchart(src: &str) -> Result<Graph, Error> {
+fn parse_flowchart(src: &str, preview: Option<crate::PreviewOptions>) -> Result<Graph, Error> {
     let mut g: Option<Graph> = None;
     let mut stack: Vec<usize> = vec![];
     let mut class_color: HashMap<String, String> = HashMap::new();
@@ -107,7 +106,7 @@ pub(crate) fn parse_flowchart(src: &str) -> Result<Graph, Error> {
             if edge_meta(gr, &st) {
                 continue;
             }
-            parse_chain(gr, cur, &st);
+            parse_chain(gr, cur, &st, preview)?;
         }
     }
     let Some(mut g) = g else { return Err(Error::Empty) };
@@ -244,21 +243,35 @@ fn edge_meta(g: &Graph, st: &str) -> bool {
 }
 
 /// Reads "A[x] --> B & C -.-> D".
-fn parse_chain(g: &mut Graph, c: usize, s: &str) {
+fn parse_chain(g: &mut Graph, c: usize, s: &str, preview: Option<crate::PreviewOptions>) -> Result<(), Error> {
     let mut p = ChainParser { g, c, s, i: 0 };
-    let mut left = p.node_group();
+    let incomplete = || if preview.is_some() { Err(Error::Parse("incomplete flowchart link".into())) } else { Ok(()) };
+    if preview.is_some() && p.at_edge() {
+        return incomplete();
+    }
+    let mut left = p.node_group(preview.is_some());
     if left.is_empty() {
-        return;
+        return incomplete();
     }
     loop {
         p.space();
-        if p.done() {
-            return;
+        if p.done() || p.rest().starts_with("%%") {
+            return Ok(());
         }
-        let Some(e) = p.edge_op() else { return };
-        let right = p.node_group();
+        let Some(e) = p.edge_op() else { return incomplete() };
+        p.space();
+        if preview.is_some() && (p.rest().starts_with([':', '%']) || p.at_edge()) {
+            return incomplete();
+        }
+        let right = p.node_group(preview.is_some());
         if right.is_empty() {
-            return;
+            return incomplete();
+        }
+        // Check the Cartesian product before allocating any of its edges.
+        if let Some(max) = preview.map(|v| v.max_edges).filter(|&n| n > 0) {
+            if left.len() > max.saturating_sub(p.g.edges.len()) / right.len() {
+                return Err(Error::Parse("graph exceeds edge limit".into()));
+            }
         }
         for l in &left {
             for r in &right {
@@ -295,12 +308,12 @@ impl<'a> ChainParser<'a> {
         }
     }
 
-    fn node_group(&mut self) -> Vec<String> {
+    fn node_group(&mut self, strict: bool) -> Vec<String> {
         let mut ids = vec![];
         loop {
             let id = self.node_ref();
             if id.is_empty() {
-                return ids;
+                return if strict { vec![] } else { ids };
             }
             ids.push(id);
             self.space();

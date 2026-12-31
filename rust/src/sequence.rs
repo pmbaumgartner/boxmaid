@@ -3,11 +3,11 @@
 
 use std::collections::HashMap;
 
-use crate::canvas::{CCell, Canvas, LineStyle, BIT_DOWN, BIT_UP};
+use crate::canvas::{CCell, LineStyle, BIT_DOWN, BIT_UP};
 use crate::graph::Head;
 use crate::re::{group, lazy_re};
 use crate::text::{label, max_width, width, wrap};
-use crate::{Drawn, Error, Options, Picture, Role};
+use crate::{Drawn, Error, Picture, RenderOptions, Role};
 
 struct Participant {
     label: Vec<String>,
@@ -361,11 +361,11 @@ fn is_color_name(s: &str) -> bool {
 
 /// Parses and draws a sequence diagram, wrapping message labels tighter
 /// until it fits.
-pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render(_body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     let mut p = parse_sequence(rest)?;
     let mut best: Option<Picture> = None;
     for wrap_at in [40, 28, 20, 14] {
-        let pic = p.draw(wrap_at, opt.ascii);
+        let pic = p.draw(wrap_at, opt)?;
         if opt.width == 0 || pic.w <= opt.width {
             return Ok((pic, p.title));
         }
@@ -379,7 +379,7 @@ pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
 impl Parser {
     // Like the Go original, drawing keeps what it learns (block depths,
     // else rows) on the parser between attempts.
-    fn draw(&mut self, wrap_at: i64, ascii: bool) -> Picture {
+    fn draw(&mut self, wrap_at: i64, opt: &RenderOptions) -> Result<Picture, Error> {
         let n = self.parts.len();
         for q in &mut self.parts {
             q.w = max_width(&wrap(&q.label, 20)) + 4;
@@ -551,7 +551,7 @@ impl Parser {
         if has_groups {
             h += 1;
         }
-        let mut cv = Canvas::new(w + 2, h + 2, ascii);
+        let mut cv = opt.canvas(w + 2, h + 2)?;
         // Participant groups.
         for q in parts.iter() {
             let Some(gi) = q.group else { continue };
@@ -693,7 +693,7 @@ impl Parser {
                 }
             }
         }
-        cv.picture()
+        Ok(cv.picture())
     }
 }
 

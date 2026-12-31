@@ -33,7 +33,7 @@ func TestFlowchartSyntax(t *testing.T) {
   click A callback
   classDef hot fill:#ff5500,stroke:#333
   class B hot
-  style K stroke:#00aa00`)
+  style K stroke:#00aa00`, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestSubgraphs(t *testing.T) {
     B1
   end
   A2 --> two
-  X`)
+  X`, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

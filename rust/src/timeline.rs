@@ -8,9 +8,9 @@
 //!       │  Google
 //! ```
 
-use crate::canvas::{Canvas, LineStyle};
+use crate::canvas::LineStyle;
 use crate::text::{width, wrap};
-use crate::{Drawn, Error, Options, Role};
+use crate::{Drawn, Error, RenderOptions, Role};
 
 struct Period {
     name: String,
@@ -18,7 +18,7 @@ struct Period {
     events: Vec<String>,
 }
 
-pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render(_body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     let (mut title, mut section) = (String::new(), String::new());
     let mut periods: Vec<Period> = vec![];
     for raw in rest.split('\n') {
@@ -66,7 +66,7 @@ pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
         }
         lines += 2;
     }
-    let mut cv = Canvas::new(name_w + ev_w + 6, lines + 2, opt.ascii);
+    let mut cv = opt.canvas(name_w + ev_w + 6, lines + 2)?;
     let spine = name_w + 2;
     let mut y = 0i64;
     let mut prev_y = -1i64; // the previous period's row in this section: the spine joins them

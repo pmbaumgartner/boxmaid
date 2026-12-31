@@ -170,6 +170,19 @@ let pic = boxmaid::render_with_layout(src, &opt, boxmaid::Layout::Straight)?;
 
 `Render` and `render` use Standard. Alignment needs Unicode output and a positive width. Nested groups, special shapes and larger graphs use the standard layout. A horizontal diagram keeps its direction when it fits.
 
+### How can a reader keep the source as a fallback?
+
+Use `RenderPreview` in Go or `render_preview` in Rust. Both parse once and can return a second drawing for rotation. The primary drawing still needs a width check. A preview reports errors for incomplete links, known losses such as a second self-loop, and drawings beyond the configured limits. Unknown Mermaid syntax may still be skipped.
+
+```go
+preview, err := boxmaid.RenderPreview(src, boxmaid.Options{Width: 80}, boxmaid.PreviewOptions{
+    Layout: boxmaid.LayoutStraight, Direction: boxmaid.DirectionVertical,
+    Alternate: true, MaxEdges: 64, MaxCells: 256 * 1024,
+})
+```
+
+`MaxEdges` counts the expanded links. For example, `A & B --> C & D` adds four. `MaxCells` limits each canvas including its margins. A zero limit leaves that dimension unrestricted. See the [Rust example](rust/README.md#how-do-i-preview-both-directions).
+
 ## Which diagrams can I render?
 
 | Family | Mermaid header |

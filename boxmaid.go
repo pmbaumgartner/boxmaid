@@ -101,6 +101,49 @@ var ErrEmpty = renderer.ErrEmpty
 // ErrInvalidUTF8 is returned for malformed source encoding.
 var ErrInvalidUTF8 = renderer.ErrInvalidUTF8
 
+// Direction is the preferred axis for a graph preview.
+type Direction uint8
+
+const (
+	DirectionAuto       Direction = iota // Follow the diagram's direction.
+	DirectionVertical                    // Prefer top to bottom.
+	DirectionHorizontal                  // Prefer left to right.
+)
+
+// PreviewOptions configure a preview that can fall back to showing its source.
+// Zero limits are unlimited.
+type PreviewOptions struct {
+	Layout    Layout
+	Direction Direction
+	Alternate bool // Include the other axis if both orientations fit.
+	MaxEdges  int  // Graph edges after expanding grouped links.
+	MaxCells  int  // Cells per canvas including margins.
+}
+
+// Preview carries the best fit and an optional other orientation.
+type Preview struct {
+	Primary   *Picture
+	Alternate *Picture
+	Edges     int // Number of expanded graph edges, zero for non-graph kinds.
+}
+
+// RenderPreview parses once and fits both orientations on request. It
+// rejects budget violations, incomplete flow and state links, lost heads
+// or edge labels, skipped pie slices and git graphs with omitted IDs.
+// This is not a syntax validator. Check Primary.W for overflow.
+func RenderPreview(src string, opt Options, settings PreviewOptions) (*Preview, error) {
+	p, err := renderer.Render(src, renderer.Options{Width: opt.Width, ASCII: opt.ASCII, Layout: renderer.Layout(settings.Layout),
+		Preview: true, Direction: renderer.Direction(settings.Direction), Alternate: settings.Alternate, MaxCells: settings.MaxCells, MaxEdges: settings.MaxEdges})
+	if err != nil {
+		return nil, renderError(err)
+	}
+	result := &Preview{Primary: picture(p), Edges: p.Edges}
+	if p.Alternate != nil {
+		result.Alternate = picture(p.Alternate)
+	}
+	return result, nil
+}
+
 // Render parses and draws source. Fitting is best-effort: if no attempt
 // fits, the narrowest drawing is returned. Unknown statements within a
 // supported diagram may be skipped; success is not syntax validation.
@@ -115,18 +158,22 @@ func Render(src string, opt Options) (*Picture, error) {
 func RenderWithLayout(src string, opt Options, layout Layout) (*Picture, error) {
 	p, err := renderer.Render(src, renderer.Options{Width: opt.Width, ASCII: opt.ASCII, Layout: renderer.Layout(layout)})
 	if err != nil {
-		switch err {
-		case renderer.ErrEmpty:
-			return nil, ErrEmpty
-		case renderer.ErrInvalidUTF8:
-			return nil, ErrInvalidUTF8
-		}
-		if unsupported, ok := err.(*renderer.UnsupportedError); ok {
-			return nil, &UnsupportedError{Kind: unsupported.Kind}
-		}
-		return nil, err
+		return nil, renderError(err)
 	}
 	return picture(p), nil
+}
+
+func renderError(err error) error {
+	switch err {
+	case renderer.ErrEmpty:
+		return ErrEmpty
+	case renderer.ErrInvalidUTF8:
+		return ErrInvalidUTF8
+	}
+	if unsupported, ok := err.(*renderer.UnsupportedError); ok {
+		return &UnsupportedError{Kind: unsupported.Kind}
+	}
+	return err
 }
 
 // picture adapts the internal result to the original public named types.

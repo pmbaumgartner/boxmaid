@@ -6,12 +6,12 @@
 
 use std::collections::HashMap;
 
-use crate::canvas::{Canvas, LineStyle};
+use crate::canvas::LineStyle;
 use crate::dates::{add_months, format_axis_date, parse_moment_date, weekday, MS_DAY, MS_HOUR, MS_MINUTE, MS_SECOND};
 use crate::re::lazy_re;
 use crate::text::width;
 use crate::width::truncate;
-use crate::{Drawn, Error, Options, Role};
+use crate::{Drawn, Error, RenderOptions, Role};
 
 #[derive(Default)]
 struct Task {
@@ -73,7 +73,7 @@ fn add_duration(mut t: i64, spec: &str, skip_weekends: bool) -> Option<i64> {
     Some(t + (v * unit as f64) as i64)
 }
 
-pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render(_body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     let mut layout = "YYYY-MM-DD".to_string();
     let (mut title, mut section) = (String::new(), String::new());
     let mut skip_weekends = false;
@@ -176,7 +176,7 @@ pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
         }
         rows += 1;
     }
-    let mut cv = Canvas::new(name_w + 3 + chart_w, rows + sections + 1, opt.ascii);
+    let mut cv = opt.canvas(name_w + 3 + chart_w, rows + sections + 1)?;
     let x0 = name_w + 3;
     // Axis: dates at even steps, as many as fit.
     cv.hline(x0, x0 + chart_w - 1, 1, LineStyle::Solid, Role::Muted, "");

@@ -9,7 +9,7 @@ use crate::canvas::{Canvas, LineStyle};
 use crate::graph::Shape;
 use crate::re::{group, lazy_re};
 use crate::text::{label, max_width, width};
-use crate::{Drawn, Error, Options, Role};
+use crate::{Drawn, Error, RenderOptions, Role};
 
 #[derive(Default)]
 struct Item {
@@ -138,7 +138,7 @@ impl Board {
     }
 }
 
-pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render(_body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     let mut b = Board { items: vec![], grids: vec![Grid::default()], cell_w: 0, gap_y: 3 };
     let mut stack = vec![0usize];
     let mut links: Vec<Link> = vec![];
@@ -258,7 +258,7 @@ pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
         b.gap_y = most + 2;
         (w, h) = b.place(0, 0, 0);
     }
-    let mut cv = Canvas::new(w + 2, h + 3 + b.gap_y, opt.ascii);
+    let mut cv = opt.canvas(w + 2, h + 3 + b.gap_y)?;
     b.draw(&mut cv, 0);
     // Edges: straight across when side by side, else down into the gap
     // below the source, along its own track, and into the target.

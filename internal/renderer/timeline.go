@@ -71,7 +71,10 @@ func renderTimeline(_, rest string, opt Options) (*Picture, string, error) {
 		}
 		lines += 2
 	}
-	cv := newCanvas(nameW+evW+6, lines+2, opt.ASCII)
+	cv := opt.canvas(nameW+evW+6, lines+2)
+	if cv == nil {
+		return nil, "", errCells
+	}
 	spine := nameW + 2
 	y := 0
 	prevY := -1 // the previous period's row in this section: the spine joins them

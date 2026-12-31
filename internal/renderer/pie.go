@@ -36,8 +36,15 @@ func renderPie(src string, opt Options) (*Picture, string, error) {
 		if m := pieSlice.FindStringSubmatch(line); m != nil {
 			v, err := strconv.ParseFloat(m[2], 64)
 			if err == nil && v > 0 && !math.IsInf(v, 0) {
+				if opt.Preview && (m[1] == "" || width(m[1]) > 30) {
+					return nil, "", fmt.Errorf("pie label would be omitted or truncated")
+				}
 				slices = append(slices, slice{m[1], v})
+				continue
 			}
+		}
+		if opt.Preview && line != "" {
+			return nil, "", fmt.Errorf("invalid pie slice")
 		}
 	}
 	if len(slices) == 0 {
@@ -57,7 +64,10 @@ func renderPie(src string, opt Options) (*Picture, string, error) {
 	if opt.Width > 0 {
 		barW = max(10, min(40, opt.Width-nameW-20))
 	}
-	cv := newCanvas(nameW+barW+24, len(slices), opt.ASCII)
+	cv := opt.canvas(nameW+barW+24, len(slices))
+	if cv == nil {
+		return nil, "", errCells
+	}
 	for i, s := range slices {
 		name := s.name
 		if width(name) > nameW {

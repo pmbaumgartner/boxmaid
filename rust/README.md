@@ -19,6 +19,23 @@ let opt = boxmaid::Options { width: 80, ascii: false };
 let pic = boxmaid::render_with_layout("stateDiagram-v2\nA --> B: Pause\nB --> A: Resume", &opt, boxmaid::Layout::Straight)?;
 ```
 
+## How do I preview both directions?
+
+`render_preview` parses the diagram once. Check `preview.primary.w` against the available width. Offer rotation when `preview.alternate` contains a different picture.
+
+```rust
+let opt = boxmaid::Options { width: 80, ascii: false };
+let preview = boxmaid::render_preview(src, &opt, &boxmaid::PreviewOptions {
+    direction: boxmaid::Direction::Vertical,
+    layout: boxmaid::Layout::Straight,
+    alternate: true,
+    max_edges: 64,
+    max_cells: 256 * 1024,
+})?;
+```
+
+An error lets a reader show the source when a link is incomplete, a label would be lost or the drawing exceeds a limit. The edge limit counts expanded graph links. The cell limit applies to each canvas including its margins. Both limits default to zero for unrestricted rendering. Previews still support a subset of Mermaid.
+
 ## How do I use it in Ratatui?
 
 Enable the `ratatui` feature and render `&Picture` as a widget, or use `Diagram::new(&pic).theme(...).scroll(x, y)`. Repeat rendering when the column budget changes. See the [viewer example](https://github.com/rickthegreatest/boxmaid/blob/main/rust/examples/ratatui_viewer.rs).

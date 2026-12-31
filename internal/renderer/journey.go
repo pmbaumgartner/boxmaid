@@ -57,7 +57,10 @@ func renderJourney(_, rest string, opt Options) (*Picture, string, error) {
 			last = t.section
 		}
 	}
-	cv := newCanvas(nameW+80, rows+1, opt.ASCII)
+	cv := opt.canvas(nameW+80, rows+1)
+	if cv == nil {
+		return nil, "", errCells
+	}
 	y := 0
 	last = "\x00"
 	for _, t := range tasks {

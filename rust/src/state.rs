@@ -3,10 +3,9 @@
 //! frames, `<<choice>>` a decision and `<<fork>>`/`<<join>>` bars.
 
 use crate::graph::{dir_of, Edge, Graph, Head, LineStyle, Node, Shape, ROOT};
-use crate::layout::fit_graph;
 use crate::re::{group, lazy_re};
 use crate::text::label;
-use crate::{Drawn, Error, Options};
+use crate::{Error, Parsed, RenderOptions};
 
 lazy_re!(ST_TRANSITION, r"^(\S+?)\s*-->\s*(\S+?)\s*(?::\s*(.*))?$");
 lazy_re!(ST_ALIAS, r#"^state\s+"([^"]*)"\s+as\s+(\S+?)\s*(\{)?\s*$"#);
@@ -15,9 +14,9 @@ lazy_re!(ST_COMPOSITE, r"^state\s+(\S+?)\s*\{\s*$");
 lazy_re!(ST_DESC, r"^([\w.-]+)\s*:\s*(.+)$");
 lazy_re!(ST_NOTE, r"(?i)^note\s+(left|right)\s+of\s+(\S+?)\s*(?::\s*(.*))?$");
 
-pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
-    let g = parse_state(rest)?;
-    Ok((fit_graph(&g, opt), String::new()))
+pub(crate) fn parse(_body: &str, rest: &str, opt: &RenderOptions) -> Parsed {
+    let g = parse_state(rest, opt.preview.is_some())?;
+    Ok((g, String::new()))
 }
 
 fn state<'g>(g: &'g mut Graph, id: &str, c: usize) -> &'g mut Node {
@@ -44,7 +43,7 @@ fn endpoint(g: &mut Graph, id: &str, c: usize, source: bool) -> String {
     key
 }
 
-pub(crate) fn parse_state(src: &str) -> Result<Graph, Error> {
+fn parse_state(src: &str, strict: bool) -> Result<Graph, Error> {
     let mut g = Graph::new("TB");
     let mut stack = vec![ROOT];
     let mut notes = 0u32;
@@ -141,6 +140,9 @@ pub(crate) fn parse_state(src: &str) -> Result<Graph, Error> {
             continue;
         }
         if let Some(m) = ST_TRANSITION.captures(line) {
+            if strict && [&m[1], &m[2]].iter().any(|id| id.contains([':', '|', ';', '%']) || id.contains("-->")) {
+                return Err(Error::Parse("invalid state endpoint".into()));
+            }
             let from = endpoint(&mut g, &m[1], cur, true);
             let to = endpoint(&mut g, &m[2], cur, false);
             let mut e = Edge { from, to, head: Head::Arrow, ..Default::default() };
@@ -158,6 +160,9 @@ pub(crate) fn parse_state(src: &str) -> Result<Graph, Error> {
             n.defined = true;
             n.label.extend(label(&m[2]));
             continue;
+        }
+        if strict && line.contains("-->") {
+            return Err(Error::Parse("incomplete state transition".into()));
         }
         if !line.contains([' ', '\t']) {
             state(&mut g, line, cur);

@@ -8,10 +8,9 @@
 use std::collections::HashMap;
 
 use crate::graph::{dir_of, Edge, Graph, LineStyle, ROOT};
-use crate::layout::fit_graph;
 use crate::re::{group, lazy_re};
 use crate::text::{label, pad_right, width};
-use crate::{Drawn, Error, Options};
+use crate::{Error, Parsed, RenderOptions};
 
 lazy_re!(ER_REL, r#"^("[^"]+"|[\w\-.]+)\s*(\|o|\|\||\}o|\}\||o\||o\{|\|\{)(--|\.\.)(o\||\|\||o\{|\|\{|\|o|\}o|\}\|)\s*("[^"]+"|[\w\-.]+)\s*:\s*(.*)$"#);
 lazy_re!(ER_ENTITY, r#"^("[^"]+"|[\w\-.]+)(?:\[("?)([^\]]*?)("?)\])?\s*(\{)?\s*$"#);
@@ -28,9 +27,9 @@ fn cardinality(tok: &str) -> String {
     .to_string()
 }
 
-pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn parse(_body: &str, rest: &str, _opt: &RenderOptions) -> Parsed {
     let g = parse_er(rest)?;
-    Ok((fit_graph(&g, opt), String::new()))
+    Ok((g, String::new()))
 }
 
 fn entity(g: &mut Graph, id: &str) -> String {

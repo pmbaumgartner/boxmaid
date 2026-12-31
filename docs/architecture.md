@@ -41,6 +41,7 @@ The Go implementation stays one cohesive internal package because graph parsers 
 | Dispatch and source cleanup | `internal/renderer/renderer.go` | `rust/src/lib.rs` |
 | Graph nodes, edges, cluster membership | `internal/renderer/graph.go` | `rust/src/graph.rs` |
 | Graph layout, ranking, ordering, placement, routing | `internal/renderer/layout.go` | `rust/src/layout.rs` |
+| Graph fitting and preview checks | `internal/renderer/fit.go` | `rust/src/fit.rs` |
 | Optional arrow alignment | `internal/renderer/aligned.go` | `rust/src/layout/aligned.rs` |
 | Graph drawing and width-fit attempts | `internal/renderer/draw.go`, `canvas.go` | `rust/src/draw.rs`, `canvas.rs` |
 | Diagram syntax and specialized layout | `internal/renderer/flowchart.go`, `sequence.go`, `charts.go`, etc. | Corresponding `rust/src/*.rs` |
@@ -68,13 +69,17 @@ Nested clusters are laid out recursively and treated as blocks by their parent. 
 
 Standard fitting tries label-wrap budgets and alternate directions. Each attempt builds a fresh layout level from the parsed graph. The first fitting attempt wins. If none fits, the renderer returns the narrowest result.
 
+A preview fits the requested axis and the other axis from one parsed graph. Only the root direction changes. The caller can request both drawings for rotation. Grouped links must fit the edge budget before expansion. Each canvas checks its dimensions before allocating cells, including attempts that use standard fitting.
+
+Flowchart and state previews compare the expected node arrowheads and non-space edge label text with the selected drawing. A composite frame can receive a connection on its border. Multiple self-loops on a node and multiline loop labels return an error because the drawing has room for one line on one loop. The ordinary render functions retain their best-effort behaviour.
+
 ### How do Straight and Compact place arrows?
 
 The alignment pass handles top-to-bottom flowcharts and state diagrams with up to 20 nodes and 16 solid arrows. It accepts rectangles, rounded boxes and start/end markers. A horizontal direction gets its usual fitting attempts first. The renderer uses standard fitting for nested groups, unsupported shapes or links, ASCII and unlimited width.
 
 The first candidate uses declaration order. Swapping sibling arrows or the two directions of a round trip gives up to 24 orders. Each arrow keeps its endpoints and label. A candidate uses at most 45 items and 60 segments, including the intermediate items on long edges.
 
-Each item has a left and right column. Each segment has two attachment columns. Minimum distances keep boxes and labels apart. The solver aligns segment ends where possible, then shrinks boxes and shortens the remaining bends. The router draws each candidate on the usual canvas.
+Each item has a left and right column. Each segment has two attachment columns. Minimum distances keep boxes and labels apart. The solver aligns segment ends where possible, then shrinks boxes and shortens the remaining bends. Placement policies share prepared ranks and chains for each order and wrapping choice. The router draws each distinct set of positions and port offsets once. For a large fan with shared stems, Compact tries only that placement.
 
 Candidates must fit and retain every arrowhead. Both layouts prefer fewer crossings. Straight then prefers fewer bends. Compact also weighs box width, height and the length of horizontal runs. When no candidate qualifies, standard fitting handles the original graph.
 

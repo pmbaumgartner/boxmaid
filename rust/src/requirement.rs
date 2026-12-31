@@ -2,10 +2,9 @@
 //! layout.
 
 use crate::graph::{dir_of, Cluster, Edge, Graph, Head, Shape, ROOT};
-use crate::layout::fit_graph;
 use crate::re::{group, lazy_re};
 use crate::text::or_str;
-use crate::{Drawn, Error, Options};
+use crate::{Error, Parsed, RenderOptions};
 
 lazy_re!(
     REQ_BLOCK,
@@ -40,17 +39,17 @@ fn req_field_name(f: &str) -> &'static str {
     }
 }
 
-pub(crate) fn render_requirement(_body: &str, rest: &str, opt: &Options) -> Drawn {
-    let g = parse_requirement(rest)?;
-    Ok((fit_graph(&g, opt), String::new()))
+pub(crate) fn parse_requirement(_body: &str, rest: &str, _opt: &RenderOptions) -> Parsed {
+    let g = parse_requirement_body(rest)?;
+    Ok((g, String::new()))
 }
 
-pub(crate) fn render_architecture(_body: &str, rest: &str, opt: &Options) -> Drawn {
-    let g = parse_architecture(rest)?;
-    Ok((fit_graph(&g, opt), String::new()))
+pub(crate) fn parse_architecture(_body: &str, rest: &str, _opt: &RenderOptions) -> Parsed {
+    let g = parse_architecture_body(rest)?;
+    Ok((g, String::new()))
 }
 
-fn parse_requirement(rest: &str) -> Result<Graph, Error> {
+fn parse_requirement_body(rest: &str) -> Result<Graph, Error> {
     let mut g = Graph::new("TB");
     let mut open: Option<String> = None;
     let mut fields: Vec<String> = vec![];
@@ -119,7 +118,7 @@ lazy_re!(ARCH_SERVICE, r"^service\s+([\w-]+)(?:\(([^)]*)\))?(?:\[([^\]]*)\])?(?:
 lazy_re!(ARCH_JUNCTION, r"^junction\s+([\w-]+)(?:\s+in\s+([\w-]+))?$");
 lazy_re!(ARCH_EDGE, r"^([\w-]+)(?:\{group\})?\s*:\s*([LRTB])\s*(<?)--(>?)\s*([LRTB])\s*:\s*([\w-]+)(?:\{group\})?$");
 
-fn parse_architecture(rest: &str) -> Result<Graph, Error> {
+fn parse_architecture_body(rest: &str) -> Result<Graph, Error> {
     let mut g = Graph::new("TB");
     let (mut horizontal, mut vertical) = (0, 0);
     // (id, parent) pairs, resolved once every group is known.

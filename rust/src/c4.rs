@@ -3,16 +3,14 @@
 //! description, boundaries are frames, relations labelled edges.
 
 use crate::graph::{Edge, Graph, Head, Shape, ROOT};
-use crate::layout::fit_graph;
 use crate::re::lazy_re;
 use crate::text::{label, split_top_level};
-use crate::{Drawn, Error, Options};
+use crate::{Error, Parsed, RenderOptions};
 
 lazy_re!(C4_CALL, r"^(\w+)\s*\((.*)\)\s*(\{)?\s*$");
 
-pub(crate) fn render(_body: &str, rest: &str, opt: &Options) -> Drawn {
-    let (g, title) = parse_c4(rest)?;
-    Ok((fit_graph(&g, opt), title))
+pub(crate) fn parse(_body: &str, rest: &str, _opt: &RenderOptions) -> Parsed {
+    parse_c4(rest)
 }
 
 fn parse_c4(src: &str) -> Result<(Graph, String), Error> {

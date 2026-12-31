@@ -207,7 +207,10 @@ func renderGantt(_, rest string, opt Options) (*Picture, string, error) {
 		}
 		rows++
 	}
-	cv := newCanvas(nameW+3+chartW, rows+sections+1, opt.ASCII)
+	cv := opt.canvas(nameW+3+chartW, rows+sections+1)
+	if cv == nil {
+		return nil, "", errCells
+	}
 	x0 := nameW + 3
 	// Axis: dates at even steps, as many as fit.
 	cv.hline(x0, x0+chartW-1, 1, lineSolid, RoleMuted, "")

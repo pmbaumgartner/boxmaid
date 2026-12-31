@@ -90,6 +90,10 @@ func graphemes(s string) (gs []string, ws []int) {
 		// character after it.
 		for i < len(s) {
 			n, ns := utf8.DecodeRuneInString(s[i:])
+			// Emoji presentation selects the wide form of a text symbol.
+			if n == 0xfe0f && w != 0 {
+				w = 2
+			}
 			if n == zwj {
 				i += ns
 				if i < len(s) {

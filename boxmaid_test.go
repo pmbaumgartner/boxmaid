@@ -189,3 +189,64 @@ func TestLayoutPreference(t *testing.T) {
 		}
 	}
 }
+
+func TestPreviewPreservesLabelsAndFitsEachAxis(t *testing.T) {
+	opt := Options{Width: 79}
+	src := "---\ntitle: Test\n---\nstateDiagram-v2\ndirection LR\nA --> B: Press --> to continue"
+	settings := PreviewOptions{Layout: LayoutCompact, Alternate: true, MaxEdges: 1}
+	preview, err := RenderPreview(src, opt, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.Edges != 1 || preview.Alternate == nil || preview.Alternate.Title != "Test" {
+		t.Fatal("missing edge or alternate")
+	}
+	for _, p := range []*Picture{preview.Primary, preview.Alternate} {
+		if !strings.Contains(p.String(), "Press --> to continue") {
+			t.Fatal(p)
+		}
+	}
+	if !strings.Contains(preview.Primary.String(), "►") || !strings.Contains(preview.Alternate.String(), "▼") {
+		t.Fatal("wrong axes")
+	}
+	settings.Direction = DirectionVertical
+	vertical, err := RenderPreview(src, opt, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vertical.Alternate == nil || vertical.Primary.String() != preview.Alternate.String() || vertical.Alternate.String() != preview.Primary.String() {
+		t.Fatal("changing preferred direction should exchange the two drawings")
+	}
+}
+
+func TestPreviewRejectsPartialOrOversizedDrawings(t *testing.T) {
+	opt := Options{Width: 79}
+	settings := PreviewOptions{MaxEdges: 4}
+	grouped, err := RenderPreview("flowchart TD\nA & B --> C & D", opt, settings)
+	if err != nil || grouped.Edges != 4 {
+		t.Fatalf("grouped link: %v, %v", grouped, err)
+	}
+	for _, src := range []string{
+		"flowchart TD\nA & B --> C & D\nD --- E",
+		"flowchart TD\nA --> B & C\nD -->|one| D\nD -->|two| D",
+		"stateDiagram-v2\nA --> A: first<br/>second",
+		"stateDiagram-v2\nA --> B\nB -->",
+		"flowchart TD\nA --> B &",
+		"flowchart TD\nA -->|what|",
+		"pie\n\"OK\":1\nbad",
+		"gitGraph\ncommit id: \"Edit\"",
+	} {
+		if _, err := RenderPreview(src, opt, settings); err == nil {
+			t.Errorf("accepted %s", src)
+		}
+	}
+	settings.MaxCells = 8
+	for _, layout := range []Layout{LayoutStraight, LayoutCompact, LayoutStandard} {
+		settings.Layout = layout
+		for _, src := range []string{"graph TD\nA --> B", "graph LR\nA --> B{Ready}", "sequenceDiagram\nA->>B: hi", "pie\n\"OK\":1"} {
+			if _, err := RenderPreview(src, opt, settings); err == nil || !strings.Contains(err.Error(), "cell limit") {
+				t.Errorf("%s: %v", src, err)
+			}
+		}
+	}
+}

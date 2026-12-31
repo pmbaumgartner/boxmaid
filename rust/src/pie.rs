@@ -1,15 +1,14 @@
 //! Pie charts, drawn as horizontal bars, largest first.
 
-use crate::canvas::Canvas;
 use crate::entities::format_number;
 use crate::re::lazy_re;
 use crate::text::width;
 use crate::width::truncate;
-use crate::{Drawn, Error, Options, Role};
+use crate::{Drawn, Error, RenderOptions, Role};
 
 lazy_re!(PIE_SLICE, r#"^"([^"]*)"\s*:\s*([0-9.]+)\s*$"#);
 
-pub(crate) fn render(body: &str, _rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render(body: &str, _rest: &str, opt: &RenderOptions) -> Drawn {
     let mut slices: Vec<(String, f64)> = vec![];
     let mut title = String::new();
     let mut show_data = false;
@@ -29,9 +28,16 @@ pub(crate) fn render(body: &str, _rest: &str, opt: &Options) -> Drawn {
         if let Some(m) = PIE_SLICE.captures(line) {
             if let Ok(v) = m[2].parse::<f64>() {
                 if v > 0.0 && v.is_finite() {
+                    if opt.preview.is_some() && (m[1].is_empty() || width(&m[1]) > 30) {
+                        return Err(Error::Parse("pie label would be omitted or truncated".into()));
+                    }
                     slices.push((m[1].to_string(), v));
+                    continue;
                 }
             }
+        }
+        if opt.preview.is_some() && !line.is_empty() {
+            return Err(Error::Parse("invalid pie slice".into()));
         }
     }
     if slices.is_empty() {
@@ -47,7 +53,7 @@ pub(crate) fn render(body: &str, _rest: &str, opt: &Options) -> Drawn {
     if opt.width > 0 {
         bar_w = (opt.width as i64 - name_w - 20).clamp(10, 40);
     }
-    let mut cv = Canvas::new(name_w + bar_w + 24, slices.len() as i64, opt.ascii);
+    let mut cv = opt.canvas(name_w + bar_w + 24, slices.len() as i64)?;
     for (i, (name, v)) in slices.iter().enumerate() {
         let y = i as i64;
         let mut name = name.clone();

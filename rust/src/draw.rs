@@ -3,45 +3,12 @@
 //! and converted to screen coordinates here.
 
 use crate::canvas::Canvas;
-use crate::graph::{Graph, Head, LineStyle, Shape, ROOT};
+use crate::graph::{Head, LineStyle, Shape};
 use crate::layout::{Kind, Level};
 use crate::text::width;
-use crate::{Options, Picture, Role};
+use crate::Role;
 
 type Pt = (i64, i64);
-
-pub(crate) const WRAPS: [i64; 3] = [28, 20, 14];
-
-/// Lays out and draws g.
-pub(crate) fn layout_graph(g: &Graph, dir: &str, wrap: i64, ascii: bool) -> Picture {
-    let mut root = Level::new(g, ROOT, dir, false, wrap, ascii);
-    root.process();
-    let mut cv = Canvas::new(root.w + 2, root.h + 2, ascii);
-    root.draw(&mut cv, 0, 0);
-    cv.picture()
-}
-
-/// Lays a graph out in the author's direction, wrapping labels tighter and
-/// then trying the other direction until it fits the width.
-pub(crate) fn fit_graph(g: &Graph, opt: &Options) -> Picture {
-    let alt = match g.dir.as_str() {
-        "LR" | "RL" => "TB",
-        _ => "LR",
-    };
-    let mut best: Option<Picture> = None;
-    for d in [g.dir.as_str(), alt] {
-        for w in WRAPS {
-            let p = layout_graph(g, d, w, opt.ascii);
-            if opt.width == 0 || p.w <= opt.width {
-                return p;
-            }
-            if best.as_ref().is_none_or(|b| p.w < b.w) {
-                best = Some(p);
-            }
-        }
-    }
-    best.unwrap()
-}
 
 /// A multiplicity waiting to be written beside the end of a line.
 pub(crate) struct EndMark {

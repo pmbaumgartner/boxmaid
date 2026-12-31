@@ -146,7 +146,10 @@ func renderGitGraph(body, rest string, opt Options) (*Picture, string, error) {
 	} else {
 		w, h = nameW+6+len(commits)*step, 3+len(branches)*laneGap
 	}
-	cv := newCanvas(w, h, opt.ASCII)
+	cv := opt.canvas(w, h)
+	if cv == nil {
+		return nil, "", errCells
+	}
 	line := func(t1, l1, t2, l2 int, color string) {
 		x1, y1 := pos(t1, l1)
 		x2, y2 := pos(t2, l2)

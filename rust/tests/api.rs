@@ -202,3 +202,49 @@ fn layout_preference() {
         }
     }
 }
+
+#[test]
+fn preview_preserves_labels_and_fits_each_axis() {
+    use boxmaid::{render_preview, Direction, Layout, PreviewOptions};
+    let opt = Options { width: 79, ascii: false };
+    let src = "---\ntitle: Test\n---\nstateDiagram-v2\ndirection LR\nA --> B: Press --> to continue";
+    let mut settings = PreviewOptions { layout: Layout::Compact, alternate: true, max_edges: 1, ..Default::default() };
+    let preview = render_preview(src, &opt, &settings).unwrap();
+    assert_eq!(preview.edges, 1);
+    missing(&preview.primary.to_string(), &["►", "Press --> to continue"]);
+    let other = preview.alternate.unwrap();
+    assert_eq!(other.title, "Test");
+    missing(&other.to_string(), &["▼", "Press --> to continue"]);
+    settings.direction = Direction::Vertical;
+    let vertical = render_preview(src, &opt, &settings).unwrap();
+    assert_eq!(vertical.primary, other);
+    assert_eq!(vertical.alternate.unwrap(), preview.primary);
+}
+
+#[test]
+fn preview_rejects_partial_or_oversized_drawings() {
+    use boxmaid::{render_preview, Layout, PreviewOptions};
+    let opt = Options { width: 79, ascii: false };
+    let mut settings = PreviewOptions { max_edges: 4, ..Default::default() };
+    let grouped = "flowchart TD\nA & B --> C & D";
+    assert_eq!(render_preview(grouped, &opt, &settings).unwrap().edges, 4);
+    for src in [
+        "flowchart TD\nA & B --> C & D\nD --- E",
+        "flowchart TD\nA --> B & C\nD -->|one| D\nD -->|two| D",
+        "stateDiagram-v2\nA --> A: first<br/>second",
+        "stateDiagram-v2\nA --> B\nB -->",
+        "flowchart TD\nA --> B &",
+        "flowchart TD\nA -->|what|",
+        "pie\n\"OK\":1\nbad",
+        "gitGraph\ncommit id: \"Edit\"",
+    ] {
+        assert!(render_preview(src, &opt, &settings).is_err(), "{src}");
+    }
+    settings.max_cells = 8;
+    for layout in [Layout::Straight, Layout::Compact, Layout::Standard] {
+        settings.layout = layout;
+        for src in ["graph TD\nA --> B", "graph LR\nA --> B{Ready}", "sequenceDiagram\nA->>B: hi", "pie\n\"OK\":1"] {
+            assert!(render_preview(src, &opt, &settings).unwrap_err().to_string().contains("cell limit"), "{src}");
+        }
+    }
+}

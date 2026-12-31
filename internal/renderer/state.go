@@ -1,6 +1,7 @@
 package renderer
 
 import (
+	"errors"
 	"regexp"
 	"strings"
 )
@@ -18,7 +19,7 @@ var (
 	stNote       = regexp.MustCompile(`(?i)^note\s+(left|right)\s+of\s+(\S+?)\s*(?::\s*(.*))?$`)
 )
 
-func parseState(src string) (*graph, error) {
+func parseState(src string, strict bool) (*graph, error) {
 	g := newGraph("TB")
 	stack := []*cluster{g.root}
 	notes := 0
@@ -119,6 +120,9 @@ func parseState(src string) (*graph, error) {
 			continue
 		}
 		if m := stTransition.FindStringSubmatch(line); m != nil {
+			if strict && (strings.ContainsAny(m[1]+m[2], ":|;%") || strings.Contains(m[1], "-->") || strings.Contains(m[2], "-->")) {
+				return nil, errors.New("invalid state endpoint")
+			}
 			from := endpoint(m[1], cur, true)
 			to := endpoint(m[2], cur, false)
 			e := &edge{from: from, to: to, head: headArrow}
@@ -136,6 +140,9 @@ func parseState(src string) (*graph, error) {
 			n.defined = true
 			n.label = append(n.label, label(m[2])...)
 			continue
+		}
+		if strict && strings.Contains(line, "-->") {
+			return nil, errors.New("incomplete state transition")
 		}
 		if !strings.ContainsAny(line, " \t") {
 			state(line, cur)

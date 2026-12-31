@@ -9,7 +9,7 @@ use crate::entities::format_number as fmt_num;
 use crate::gitgraph::GIT_COLORS;
 use crate::re::{group, lazy_re};
 use crate::text::{or_str, pad_right, split_top_level, width};
-use crate::{Drawn, Error, Options, Role};
+use crate::{Drawn, Error, RenderOptions, Role};
 
 struct Flow {
     from: String,
@@ -20,7 +20,7 @@ struct Flow {
 /// Lists each node's outflows, in flow order (sources first), as bars
 /// proportional to their value: the widths of a Sankey diagram, side by
 /// side.
-pub(crate) fn render_sankey(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render_sankey(_body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     let mut flows: Vec<Flow> = vec![];
     let mut order: HashMap<String, usize> = HashMap::new();
     for raw in rest.split('\n') {
@@ -74,7 +74,7 @@ pub(crate) fn render_sankey(_body: &str, rest: &str, opt: &Options) -> Drawn {
         bar_w = 8.max(40.min(opt.width as i64 - 2 * name_w - 16));
     }
     let rows: i64 = sources.iter().map(|s| out[s].len() as i64 + 2).sum();
-    let mut cv = Canvas::new(name_w * 2 + bar_w + 20, rows + 1, opt.ascii);
+    let mut cv = opt.canvas(name_w * 2 + bar_w + 20, rows + 1)?;
     let mut y = 0;
     let eighths = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
     for (i, s) in sources.iter().enumerate() {
@@ -138,7 +138,7 @@ struct Item {
 
 /// Shows each axis with every curve's value as a bar, the values a radar
 /// chart plots around its spokes.
-pub(crate) fn render_radar(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render_radar(_body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     let (mut axes, mut curves): (Vec<Item>, Vec<Item>) = (vec![], vec![]);
     let mut values: Vec<Vec<f64>> = vec![];
     let mut title = String::new();
@@ -191,7 +191,7 @@ pub(crate) fn render_radar(_body: &str, rest: &str, opt: &Options) -> Drawn {
     if opt.width > 0 {
         bar_w = 6.max(30.min(opt.width as i64 - axis_w - curve_w - 12));
     }
-    let mut cv = Canvas::new(axis_w + curve_w + bar_w + 16, axes.len() as i64 * (curves.len() as i64 + 1) + 1, opt.ascii);
+    let mut cv = opt.canvas(axis_w + curve_w + bar_w + 16, axes.len() as i64 * (curves.len() as i64 + 1) + 1)?;
     let mut y = 0;
     for (ai, a) in axes.iter().enumerate() {
         cv.text(0, y, &a.name, Role::NodeText, "", true);
@@ -220,7 +220,7 @@ struct TNode {
 
 /// Draws the hierarchy as nested boxes whose areas follow the values, cut
 /// alternately across and down (slice and dice).
-pub(crate) fn render_treemap(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render_treemap(_body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     let mut nodes = vec![TNode { name: String::new(), value: 0.0, indent: -1, children: vec![] }];
     let mut stack = vec![0usize];
     let mut title = String::new();
@@ -274,7 +274,7 @@ pub(crate) fn render_treemap(_body: &str, rest: &str, opt: &Options) -> Drawn {
     }
     let w = if opt.width > 0 { 20.max(opt.width as i64) } else { 80 };
     let h = 8.max(w / 4); // cells are about twice as tall as wide
-    let mut cv = Canvas::new(w, h, opt.ascii);
+    let mut cv = opt.canvas(w, h)?;
     #[allow(clippy::too_many_arguments)]
     fn place(cv: &mut Canvas, nodes: &[TNode], list: &[usize], x: i64, y: i64, w: i64, h: i64, across: bool, depth: usize) {
         let total: f64 = list.iter().map(|&n| nodes[n].value).sum();

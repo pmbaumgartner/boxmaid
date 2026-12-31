@@ -16,7 +16,7 @@ const (
 
 // fitAligned returns nil to let fitGraph use its normal fitting sequence.
 func fitAligned(g *graph, opt Options) *Picture {
-	if opt.Width <= 0 || opt.ASCII || len(g.root.children) != 0 || len(g.edges) == 0 || len(g.edges) > 16 || len(g.nodes) > 20 || g.dir == "BT" {
+	if opt.Width <= 0 || opt.ASCII || len(g.root.children) != 0 || len(g.edges) == 0 || len(g.edges) > 16 || len(g.nodes) > 20 {
 		return nil
 	}
 	for _, n := range g.nodes {
@@ -29,14 +29,6 @@ func fitAligned(g *graph, opt Options) *Picture {
 	for _, e := range g.edges {
 		if e.head != headArrow || e.tail != headNone || e.style != lineSolid || e.minlen != 1 || g.nodes[e.from] == nil || g.nodes[e.to] == nil {
 			return nil
-		}
-	}
-	if g.dir == "LR" || g.dir == "RL" {
-		for _, wrap := range graphWraps {
-			p := layoutGraph(g, g.dir, wrap, false)
-			if p.W <= opt.Width {
-				return p
-			}
 		}
 	}
 	policies := []placement{straight}
@@ -58,9 +50,45 @@ func fitAligned(g *graph, opt Options) *Picture {
 			}
 		}
 		for _, wrap := range graphWraps {
+			root := &level{g: &trial, cl: g.root, dir: "TB", wrap: wrap}
+			root.prepare(true)
+			if len(root.items) > 45 || len(root.segs) > 60 {
+				break
+			}
+			// Share ranks and chains across policies. Only placement
+			// mutates the items. Shared stems need just one attempt.
+			share := false
+			widest := 0
+			items := make([]item, len(root.items))
+			for i, it := range root.items {
+				items[i] = *it
+				widest = max(widest, it.boxW)
+				if opt.Layout == LayoutCompact && len(it.downs) > 4 && !slices.ContainsFunc(it.downs, func(s *seg) bool { return s.le.rev }) {
+					share = true
+				}
+			}
+			attempts := policies
+			if share {
+				attempts = policies[:1]
+			}
+			var seen [][]int
 			fits := false
-			for _, policy := range policies {
-				p, score := alignedCandidate(&trial, opt, wrap, policy, moved)
+			for _, policy := range attempts {
+				for i, it := range root.items {
+					*it = items[i]
+				}
+				if share || !root.tryColumns(opt.Width, policy) {
+					root.assignPorts()
+					root.place()
+				}
+				if len(attempts) > 1 {
+					positions := root.placementKey()
+					if slices.ContainsFunc(seen, func(v []int) bool { return slices.Equal(v, positions) }) {
+						continue
+					}
+					seen = append(seen, positions)
+				}
+				p, score := alignedCandidate(root, opt, widest, moved)
 				if p == nil {
 					continue
 				}
@@ -75,6 +103,24 @@ func fitAligned(g *graph, opt Options) *Picture {
 		}
 	}
 	return best
+}
+
+// The same box positions and port offsets produce the same routes.
+func (l *level) placementKey() []int {
+	var positions []int
+	for _, it := range l.items {
+		positions = append(positions, it.pos, it.w)
+		for _, side := range [][]*seg{it.ups, it.downs} {
+			for _, s := range side {
+				off, ok := it.ports[s]
+				if !ok {
+					off = -1
+				}
+				positions = append(positions, off)
+			}
+		}
+	}
+	return positions
 }
 
 // Start with declaration order and try swapping siblings and opposite
@@ -142,26 +188,7 @@ const (
 	natural                   // Give boxes a little more room and align in rank order.
 )
 
-func alignedCandidate(g *graph, opt Options, wrap int, policy placement, moved int) (*Picture, [4]int) {
-	root := &level{g: g, cl: g.root, dir: "TB", wrap: wrap}
-	root.prepare(true)
-	// Bound the column solver, including segments crossing intermediate ranks.
-	if len(root.items) > 45 || len(root.segs) > 60 {
-		return nil, [4]int{}
-	}
-	widest := 0
-	share := false
-	for _, it := range root.items {
-		widest = max(widest, it.boxW)
-		if opt.Layout == LayoutCompact && len(it.downs) > 4 && !slices.ContainsFunc(it.downs, func(s *seg) bool { return s.le.rev }) {
-			share = true
-		}
-	}
-	if share || !root.tryColumns(opt.Width, policy) {
-		// The standard placement can share a stem for a large fan-out.
-		root.assignPorts()
-		root.place()
-	}
+func alignedCandidate(root *level, opt Options, widest, moved int) (*Picture, [4]int) {
 	maxBox := 0
 	for _, it := range root.items {
 		maxBox = max(maxBox, it.boxW)
@@ -174,14 +201,17 @@ func alignedCandidate(g *graph, opt Options, wrap int, policy placement, moved i
 	if root.W > opt.Width {
 		return nil, [4]int{}
 	}
-	cv := newCanvas(root.W+2, root.H+2, false)
+	cv := opt.canvas(root.W+2, root.H+2)
+	if cv == nil {
+		return nil, [4]int{}
+	}
 	root.draw(cv, 0, 0)
 	p := cv.picture()
 	if p.W > opt.Width {
 		return nil, [4]int{}
 	}
 	score, heads := alignmentScore(p, opt.Layout, maxBox, moved)
-	if heads != len(g.edges) {
+	if heads != len(root.g.edges) {
 		return nil, [4]int{}
 	}
 	return p, score

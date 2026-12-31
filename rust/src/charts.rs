@@ -8,7 +8,7 @@ use crate::gitgraph::GIT_COLORS;
 use crate::re::{group, lazy_re};
 use crate::text::{max_width, split_top_level, width};
 use crate::width::truncate;
-use crate::{Drawn, Error, Options, Picture, Role};
+use crate::{Drawn, Error, Picture, RenderOptions, Role};
 
 lazy_re!(QUAD_POINT, r"^(.+?)\s*:\s*\[\s*([\d.]+)\s*,\s*([\d.]+)\s*\]");
 lazy_re!(AXIS_RANGE, r#"^(?:"([^"]*)"|(\S+(?:\s+\S+)*?))?\s*(-?[\d.]+)\s*-->\s*(-?[\d.]+)\s*$"#);
@@ -35,7 +35,7 @@ fn clamp01(v: f64) -> f64 {
 
 /// Draws a quadrant chart: a box split in four with each quadrant's
 /// label, the points where they fall, and the axes' ends.
-pub(crate) fn render_quadrant(_body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render_quadrant(_body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     struct Point {
         name: String,
         x: f64,
@@ -77,7 +77,7 @@ pub(crate) fn render_quadrant(_body: &str, rest: &str, opt: &Options) -> Drawn {
     }
     let h = 12.max(w * 2 / 5) | 1; // odd, so the middle line is a row
     let left = if !y_axis[0].is_empty() || !y_axis[1].is_empty() { 2 } else { 0 };
-    let mut cv = Canvas::new(left + w + 20, h + 3, opt.ascii);
+    let mut cv = opt.canvas(left + w + 20, h + 3)?;
     let x0 = left;
     cv.draw_box(x0, 0, w, h, LineStyle::Solid, false, false, Role::Cluster, "");
     let (mid_x, mid_y) = (x0 + w / 2, h / 2);
@@ -127,7 +127,7 @@ struct Series {
 
 /// Draws bar and line series over categories or a numeric x axis;
 /// "xychart-beta horizontal" lays the bars sideways.
-pub(crate) fn render_xychart(body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render_xychart(body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     let horizontal = body.trim().split('\n').next().unwrap_or("").contains("horizontal");
     let (mut title, mut x_title, mut y_title) = (String::new(), String::new(), String::new());
     let mut cats: Vec<String> = vec![];
@@ -192,7 +192,7 @@ pub(crate) fn render_xychart(body: &str, rest: &str, opt: &Options) -> Drawn {
         }
     }
     if horizontal {
-        return Ok((xy_horizontal(&cats, &all, &x_title, &y_title, y_min, y_max, opt), title));
+        return Ok((xy_horizontal(&cats, &all, &x_title, &y_title, y_min, y_max, opt)?, title));
     }
     let n = n as i64;
     // Vertical: a value axis on the left, a column per category. The y
@@ -210,7 +210,7 @@ pub(crate) fn render_xychart(body: &str, rest: &str, opt: &Options) -> Drawn {
     if !x_title.is_empty() {
         rows += 1;
     }
-    let mut cv = Canvas::new((x0 + n * col_w + 2).max(width(&y_title)), rows, opt.ascii);
+    let mut cv = opt.canvas((x0 + n * col_w + 2).max(width(&y_title)), rows)?;
     if !y_title.is_empty() {
         cv.text(0, 0, &y_title, Role::Muted, "", false);
     }
@@ -282,7 +282,7 @@ fn draw_dots(cv: &mut Canvas, a: (i64, i64), b: (i64, i64)) {
 /// Draws the series sideways: a block of rows per category, one row for
 /// each bar series, with line series as points joined across the blocks.
 /// The x title heads the category names; the y title sits under the bars.
-fn xy_horizontal(cats: &[String], all: &[Series], x_title: &str, y_title: &str, lo: f64, hi: f64, opt: &Options) -> Picture {
+fn xy_horizontal(cats: &[String], all: &[Series], x_title: &str, y_title: &str, lo: f64, hi: f64, opt: &RenderOptions) -> Result<Picture, Error> {
     let name_w = max_width(cats).max(width(x_title));
     let mut w = 50i64;
     if opt.width > 0 {
@@ -296,7 +296,7 @@ fn xy_horizontal(cats: &[String], all: &[Series], x_title: &str, y_title: &str, 
     if !y_title.is_empty() {
         rows += 1;
     }
-    let mut cv = Canvas::new(name_w + w + 14, rows, opt.ascii);
+    let mut cv = opt.canvas(name_w + w + 14, rows)?;
     if !x_title.is_empty() {
         cv.text(0, 0, x_title, Role::Muted, "", false);
     }
@@ -338,5 +338,5 @@ fn xy_horizontal(cats: &[String], all: &[Series], x_title: &str, y_title: &str, 
         let t = trunc(y_title, w);
         cv.text(name_w + 2 + (w - width(&t)) / 2, rows - 1, &t, Role::Muted, "", false);
     }
-    cv.picture()
+    Ok(cv.picture())
 }

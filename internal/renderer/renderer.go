@@ -11,6 +11,15 @@ import (
 	"unicode/utf8"
 )
 
+// Direction selects a preferred axis.
+type Direction uint8
+
+const (
+	DirectionAuto Direction = iota
+	DirectionVertical
+	DirectionHorizontal
+)
+
 // Options shape the drawing.
 type Options struct {
 	// Width is the room available, in columns. Render picks the layout
@@ -19,8 +28,13 @@ type Options struct {
 	// returns the narrowest attempt; compare Picture.W with Width.
 	Width int
 	// ASCII draws with plain ASCII characters only.
-	ASCII  bool
-	Layout Layout
+	ASCII              bool
+	Layout             Layout
+	Preview            bool
+	Direction          Direction
+	Alternate          bool
+	MaxEdges, MaxCells int
+	checkLinks         bool
 }
 
 // Role says what a cell is part of, for colouring.
@@ -65,12 +79,14 @@ func (c Cell) IsContinuation() bool { return c.wide }
 
 // Picture is a drawn diagram.
 type Picture struct {
-	Kind   string // flowchart, sequence, class, state, er, gantt, …
-	Title  string
-	W, H   int
-	Cells  [][]Cell
-	canvas *canvas
-	x, y   int
+	Kind      string // flowchart, sequence, class, state, er, gantt, …
+	Title     string
+	W, H      int
+	Cells     [][]Cell
+	Alternate *Picture
+	Edges     int
+	canvas    *canvas
+	x, y      int
 }
 
 // CellAt resolves a cell from the selected canvas or a materialized picture.
@@ -139,23 +155,18 @@ func register(name string, draw renderer, headers ...string) {
 func init() {
 	graphKind := func(parse func(body, rest string) (*graph, string, error)) renderer {
 		return func(body, rest string, opt Options) (*Picture, string, error) {
-			var title string
-			p, err := fitGraph(func() (*graph, error) {
-				g, t, err := parse(body, rest)
-				title = t
-				return g, err
-			}, opt)
-			return p, title, err
+			g, t, err := parse(body, rest)
+			return renderGraph(g, t, err, opt)
 		}
 	}
-	register("flowchart", graphKind(func(body, _ string) (*graph, string, error) {
-		g, err := parseFlowchart(body)
-		return g, "", err
-	}), "flowchart", "graph", "flowchart-elk")
-	register("state", graphKind(func(_, rest string) (*graph, string, error) {
-		g, err := parseState(rest)
-		return g, "", err
-	}), "stateDiagram", "stateDiagram-v2")
+	register("flowchart", func(body, _ string, opt Options) (*Picture, string, error) {
+		g, err := parseFlowchart(body, opt)
+		return renderGraph(g, "", err, opt)
+	}, "flowchart", "graph", "flowchart-elk")
+	register("state", func(_, rest string, opt Options) (*Picture, string, error) {
+		g, err := parseState(rest, opt.Preview)
+		return renderGraph(g, "", err, opt)
+	}, "stateDiagram", "stateDiagram-v2")
 	register("c4", graphKind(func(_, rest string) (*graph, string, error) { return parseC4(rest) }),
 		"C4Context", "C4Container", "C4Component", "C4Dynamic", "C4Deployment")
 	register("sequence", func(_, rest string, opt Options) (*Picture, string, error) { return renderSequence(rest, opt) },
@@ -180,6 +191,14 @@ func init() {
 	register("pie", func(body, _ string, opt Options) (*Picture, string, error) { return renderPie(body, opt) }, "pie")
 }
 
+func renderGraph(g *graph, title string, err error, opt Options) (*Picture, string, error) {
+	if err != nil {
+		return nil, "", err
+	}
+	p, err := fitGraph(g, opt)
+	return p, title, err
+}
+
 // Render parses and draws a diagram.
 func Render(src string, opt Options) (*Picture, error) {
 	if !utf8.ValidString(src) {
@@ -194,6 +213,13 @@ func Render(src string, opt Options) (*Picture, error) {
 	if !ok {
 		return nil, &UnsupportedError{header}
 	}
+	if opt.Preview && k.name == "gitgraph" {
+		return nil, errors.New("git graph omits commit IDs")
+	}
+	if k.name == "architecture" || k.name == "c4" {
+		opt.Direction, opt.Alternate = DirectionAuto, false
+	}
+	opt.checkLinks = opt.Preview && (k.name == "flowchart" || k.name == "state")
 	if k.name != "flowchart" && k.name != "state" {
 		opt.Layout = LayoutStandard
 	}
@@ -205,6 +231,9 @@ func Render(src string, opt Options) (*Picture, error) {
 		title = t
 	}
 	p.Kind, p.Title = k.name, title
+	if p.Alternate != nil {
+		p.Alternate.Kind, p.Alternate.Title = p.Kind, p.Title
+	}
 	return p, nil
 }
 

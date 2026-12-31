@@ -1,14 +1,14 @@
 //! Optional alignment for small, flat graphs. Work on parsed edges
 //! so changing their order cannot detach labels or change the source.
-use super::{fit_graph, Graph, Item, Kind, Level, Shape};
-use crate::canvas::Canvas;
-use crate::draw::{layout_graph, WRAPS};
+use super::{Graph, Item, Kind, Level, Shape};
+use crate::fit::WRAPS;
 use crate::graph::{Head, LineStyle, ROOT};
-use crate::{Layout, Options, Picture, Role};
+use crate::{Layout, Picture, RenderOptions, Role};
 
 const MAX_ORDERS: usize = 24;
 
-pub(crate) fn fit(mut g: Graph, opt: &Options, layout: Layout) -> Picture {
+pub(crate) fn fit(g: &mut Graph, opt: &RenderOptions) -> Option<Picture> {
+    let layout = opt.layout;
     // Only move attachment points on plain boxes. Keep composite states,
     // decorative shapes, complex links and large graphs on the standard path.
     if opt.width == 0
@@ -20,18 +20,8 @@ pub(crate) fn fit(mut g: Graph, opt: &Options, layout: Layout) -> Picture {
         || !g.nodes.values().all(|n| matches!(n.shape, Shape::Round | Shape::Rect | Shape::Start | Shape::End))
         || !g.edges.iter().all(|e| e.head == Head::Arrow && e.tail == Head::None && e.style == LineStyle::Solid && e.minlen == 1)
         || g.edges.iter().any(|e| !g.nodes.contains_key(&e.from) || !g.nodes.contains_key(&e.to))
-        || g.dir == "BT"
     {
-        return fit_graph(&g, opt);
-    }
-    if matches!(g.dir.as_str(), "LR" | "RL") {
-        // A horizontal preference is independent of the vertical layout.
-        for wrap in WRAPS {
-            let p = layout_graph(&g, &g.dir, wrap, opt.ascii);
-            if p.w <= opt.width {
-                return p;
-            }
-        }
+        return None;
     }
     let policies: &[Policy] = match layout {
         Layout::Compact => &[Policy::Narrow, Policy::Natural, Policy::Straight],
@@ -39,15 +29,44 @@ pub(crate) fn fit(mut g: Graph, opt: &Options, layout: Layout) -> Picture {
     };
     let mut best: Option<(Picture, Score)> = None;
     let original = g.edges.clone();
-    for order in orders(&g) {
+    for order in orders(g) {
         for (edge, &id) in g.edges.iter_mut().zip(&order) {
             edge.clone_from(&original[id]);
         }
         let moved = order.iter().enumerate().filter(|(i, id)| *i != **id).count();
         for wrap in WRAPS {
+            let mut root = Level::new(g, ROOT, "TB", false, wrap, false);
+            root.prepare(true);
+            if root.items.len() > 45 || root.segs.len() > 60 {
+                break;
+            }
+            let widest = root.items.iter().map(|it| it.box_w).max().unwrap_or(0);
+            let share =
+                layout == Layout::Compact && root.items.iter().any(|it| it.downs.len() > 4 && it.downs.iter().all(|&s| !root.edges[root.segs[s].le].rev));
+            // Policies share ranks and chains. Reset only the dimensions
+            // changed by placement. Shared stems need just one attempt.
+            let policies = if share { &policies[..1] } else { policies };
+            let sizes: Vec<_> = root.items.iter().map(|it| (it.w, it.osize, it.box_w)).collect();
+            let mut seen = Vec::new();
             let mut fits = false;
             for &policy in policies {
-                let Some((p, score)) = candidate(&g, opt.width, wrap, layout, policy, moved) else { continue };
+                for (it, &size) in root.items.iter_mut().zip(&sizes) {
+                    (it.w, it.osize, it.box_w) = size;
+                    it.ports.clear();
+                    it.pos = 0;
+                }
+                if share || root.try_columns(opt.width, policy).is_none() {
+                    root.assign_ports();
+                    root.place();
+                }
+                if policies.len() > 1 {
+                    let positions = root.placement_key();
+                    if seen.contains(&positions) {
+                        continue;
+                    }
+                    seen.push(positions);
+                }
+                let Some((p, score)) = candidate(&mut root, opt, widest, moved) else { continue };
                 if best.as_ref().is_none_or(|(_, s)| score < *s) {
                     best = Some((p, score));
                 }
@@ -59,7 +78,7 @@ pub(crate) fn fit(mut g: Graph, opt: &Options, layout: Layout) -> Picture {
         }
     }
     g.edges = original;
-    best.map(|(p, _)| p).unwrap_or_else(|| fit_graph(&g, opt))
+    best.map(|(p, _)| p)
 }
 
 /// Preserve the original order as the first candidate. Try swapping siblings
@@ -126,22 +145,9 @@ enum Policy {
 // Lower wins, in order of crossings, layout cost, height and remaining ties.
 type Score = (usize, usize, usize, usize);
 
-fn candidate(g: &Graph, width: usize, wrap: i64, layout: Layout, policy: Policy, moved: usize) -> Option<(Picture, Score)> {
-    let mut root = Level::new(g, ROOT, "TB", false, wrap, false);
-    root.prepare(true);
-    // Bound the work of the column solver, including intermediate ranks
-    // crossed by long edges. Each segment needs up to two variables.
-    if root.items.len() > 45 || root.segs.len() > 60 {
-        return None;
-    }
-    let widest = root.items.iter().map(|it| it.box_w).max().unwrap_or(0);
-    // Compact can keep Boxmaid's shared stems for a large fan-out.
-    let share = layout == Layout::Compact && root.items.iter().any(|it| it.downs.len() > 4 && it.downs.iter().all(|&s| !root.edges[root.segs[s].le].rev));
-    if share || root.try_columns(width, policy).is_none() {
-        // In a crowded layer the original layout can still share an exit.
-        root.assign_ports();
-        root.place();
-    }
+fn candidate(root: &mut Level<'_>, opt: &RenderOptions, widest: i64, moved: usize) -> Option<(Picture, Score)> {
+    let layout = opt.layout;
+    let width = opt.width;
     let max_box = root.items.iter().map(|it| it.box_w).max().unwrap_or(0);
     if layout == Layout::Compact && max_box > 32.max(widest + 5) {
         return None;
@@ -151,13 +157,13 @@ fn candidate(g: &Graph, width: usize, wrap: i64, layout: Layout, policy: Policy,
     if root.w as usize > width {
         return None;
     }
-    let mut cv = Canvas::new(root.w + 2, root.h + 2, false);
+    let mut cv = opt.canvas(root.w + 2, root.h + 2).ok()?;
     root.draw(&mut cv, 0, 0);
     let p = cv.picture();
     if p.w > width {
         return None;
     }
-    let score = score(&p, g.edges.len(), layout, max_box as usize, moved)?;
+    let score = score(&p, root.g.edges.len(), layout, max_box as usize, moved)?;
     Some((p, score))
 }
 
@@ -232,6 +238,18 @@ impl Columns {
 }
 
 impl Level<'_> {
+    // The same box positions and port offsets produce the same routes.
+    fn placement_key(&self) -> Vec<i64> {
+        let mut positions = Vec::with_capacity(2 * (self.items.len() + self.segs.len()));
+        for it in &self.items {
+            positions.extend([it.pos, it.w]);
+            for s in it.ups.iter().chain(&it.downs) {
+                positions.push(it.ports.get(s).copied().unwrap_or(-1));
+            }
+        }
+        positions
+    }
+
     // Opposite arrows joining the same two boxes need space for half of
     // each label, a three-column gap and two columns at each box edge.
     fn round_trip_width(&self, it: &Item<'_>) -> i64 {

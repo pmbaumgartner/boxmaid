@@ -87,7 +87,10 @@ func renderSankey(_, rest string, opt Options) (*Picture, string, error) {
 	for _, s := range sources {
 		rows += len(out[s]) + 2
 	}
-	cv := newCanvas(nameW*2+barW+20, rows+1, opt.ASCII)
+	cv := opt.canvas(nameW*2+barW+20, rows+1)
+	if cv == nil {
+		return nil, "", errCells
+	}
 	y := 0
 	for i, s := range sources {
 		cv.text(0, y, truncate(s, nameW), RoleNodeText, gitColors[i%len(gitColors)], true)
@@ -202,7 +205,10 @@ func renderRadar(_, rest string, opt Options) (*Picture, string, error) {
 	if opt.Width > 0 {
 		barW = max(6, min(30, opt.Width-axisW-curveW-12))
 	}
-	cv := newCanvas(axisW+curveW+barW+16, len(axes)*(len(curves)+1)+1, opt.ASCII)
+	cv := opt.canvas(axisW+curveW+barW+16, len(axes)*(len(curves)+1)+1)
+	if cv == nil {
+		return nil, "", errCells
+	}
 	y := 0
 	for ai, a := range axes {
 		cv.text(0, y, a.name, RoleNodeText, "", true)
@@ -282,7 +288,10 @@ func renderTreemap(_, rest string, opt Options) (*Picture, string, error) {
 		W = max(20, opt.Width)
 	}
 	H := max(8, W/4) // cells are about twice as tall as wide
-	cv := newCanvas(W, H, opt.ASCII)
+	cv := opt.canvas(W, H)
+	if cv == nil {
+		return nil, "", errCells
+	}
 	var place func(nodes []*tnode, x, y, w, h int, across bool, depth int)
 	place = func(nodes []*tnode, x, y, w, h int, across bool, depth int) {
 		total := 0.0

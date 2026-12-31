@@ -172,6 +172,10 @@ pub(crate) fn graphemes(s: &str) -> Vec<(&str, usize)> {
         }
         while i < chars.len() {
             let n = chars[i].1;
+            // Emoji presentation selects the wide form of a text symbol.
+            if n == '\u{fe0f}' && w != 0 {
+                w = 2;
+            }
             if n == ZWJ {
                 i += 1;
                 if i < chars.len() {

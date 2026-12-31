@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use crate::canvas::{Canvas, LineStyle};
 use crate::re::lazy_re;
 use crate::text::width;
-use crate::{Drawn, Error, Options, Picture, Role};
+use crate::{Drawn, Error, Picture, RenderOptions, Role};
 
 /// Colours for lanes and series, in order.
 pub(crate) const GIT_COLORS: [&str; 8] = ["#4f9cff", "#3ddc84", "#ffb547", "#d58cff", "#ff6b6b", "#4fd6d6", "#ff8fc7", "#a3e635"];
@@ -54,7 +54,7 @@ fn get<'a>(m: &'a HashMap<String, String>, k: &str) -> &'a str {
     m.get(k).map_or("", String::as_str)
 }
 
-pub(crate) fn render(body: &str, rest: &str, opt: &Options) -> Drawn {
+pub(crate) fn render(body: &str, rest: &str, opt: &RenderOptions) -> Drawn {
     let mut dir = "LR";
     let first_line = body.trim().split('\n').next().unwrap_or("");
     let h: Vec<&str> = first_line.split_whitespace().collect();
@@ -161,7 +161,7 @@ pub(crate) fn render(body: &str, rest: &str, opt: &Options) -> Drawn {
     };
     let (nb, nc) = (branches.len() as i64, commits.len() as i64);
     let (w, h) = if tb { (2 + nb * lane_gap, 4 + nc * 2) } else { (name_w + 6 + nc * STEP, 3 + nb * lane_gap) };
-    let mut cv = Canvas::new(w, h, opt.ascii);
+    let mut cv = opt.canvas(w, h)?;
     let line = |cv: &mut Canvas, t1: i64, l1: i64, t2: i64, l2: i64, color: &str| {
         let (x1, y1) = pos(t1, l1);
         let (x2, y2) = pos(t2, l2);

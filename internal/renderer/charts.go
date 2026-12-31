@@ -66,7 +66,10 @@ func renderQuadrant(_, rest string, opt Options) (*Picture, string, error) {
 	if yAxis[0] != "" || yAxis[1] != "" {
 		left = 2
 	}
-	cv := newCanvas(left+W+20, H+3, opt.ASCII)
+	cv := opt.canvas(left+W+20, H+3)
+	if cv == nil {
+		return nil, "", errCells
+	}
 	x0 := left
 	cv.box(x0, 0, W, H, lineSolid, false, false, RoleCluster, "")
 	midX, midY := x0+W/2, H/2
@@ -185,7 +188,11 @@ func renderXYChart(body, rest string, opt Options) (*Picture, string, error) {
 		}
 	}
 	if horizontal {
-		return xyHorizontal(cats, all, xTitle, yTitle, yMin, yMax, opt), title, nil
+		pic := xyHorizontal(cats, all, xTitle, yTitle, yMin, yMax, opt)
+		if pic == nil {
+			return nil, "", errCells
+		}
+		return pic, title, nil
 	}
 	// Vertical: a value axis on the left, a column per category. The y
 	// title heads the value axis; the x title sits under the categories.
@@ -211,7 +218,10 @@ func renderXYChart(body, rest string, opt Options) (*Picture, string, error) {
 	if xTitle != "" {
 		rows++
 	}
-	cv := newCanvas(max(x0+n*colW+2, width(yTitle)), rows, opt.ASCII)
+	cv := opt.canvas(max(x0+n*colW+2, width(yTitle)), rows)
+	if cv == nil {
+		return nil, "", errCells
+	}
 	if yTitle != "" {
 		cv.text(0, 0, yTitle, RoleMuted, "", false)
 	}
@@ -314,7 +324,10 @@ func xyHorizontal(cats []string, all []xySeries, xTitle, yTitle string, lo, hi f
 	if yTitle != "" {
 		rows++
 	}
-	cv := newCanvas(nameW+W+14, rows, opt.ASCII)
+	cv := opt.canvas(nameW+W+14, rows)
+	if cv == nil {
+		return nil
+	}
 	if xTitle != "" {
 		cv.text(0, 0, xTitle, RoleMuted, "", false)
 	}

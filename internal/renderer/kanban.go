@@ -101,7 +101,10 @@ func renderKanban(_, rest string, opt Options) (*Picture, string, error) {
 		}
 		total += bandH[bi] + 1
 	}
-	cv := newCanvas(perRow*(colW+1)+1, total+1, opt.ASCII)
+	cv := opt.canvas(perRow*(colW+1)+1, total+1)
+	if cv == nil {
+		return nil, "", errCells
+	}
 	y0 := 0
 	for bi, band := range bands {
 		for ci, c := range band {
@@ -185,7 +188,10 @@ func renderPacket(_, rest string, opt Options) (*Picture, string, error) {
 		cellW = max(1, min(3, (opt.Width-1)/bitsPerRow))
 	}
 	rows := (next + bitsPerRow - 1) / bitsPerRow
-	cv := newCanvas(bitsPerRow*cellW+2, rows*4+1, opt.ASCII)
+	cv := opt.canvas(bitsPerRow*cellW+2, rows*4+1)
+	if cv == nil {
+		return nil, "", errCells
+	}
 	for r := 0; r < rows; r++ {
 		y := r * 4
 		for _, f := range fields {

@@ -112,10 +112,13 @@ type portReq struct {
 func (l *level) lr() bool { return l.dir == "LR" || l.dir == "RL" }
 
 // layoutGraph lays out and draws g.
-func layoutGraph(g *graph, dir string, wrap int, ascii bool) *Picture {
-	root := &level{g: g, cl: g.root, dir: dir, wrap: wrap, ascii: ascii}
+func layoutGraph(g *graph, dir string, wrap int, opt Options) *Picture {
+	root := &level{g: g, cl: g.root, dir: dir, wrap: wrap, ascii: opt.ASCII}
 	root.process()
-	cv := newCanvas(root.W+2, root.H+2, ascii)
+	cv := opt.canvas(root.W+2, root.H+2)
+	if cv == nil {
+		return nil
+	}
 	root.draw(cv, 0, 0)
 	return cv.picture()
 }

@@ -38,7 +38,7 @@ func dirOf(s string) string {
 }
 
 // parseFlowchart reads a flowchart (or graph) definition.
-func parseFlowchart(src string) (*graph, error) {
+func parseFlowchart(src string, opt Options) (*graph, error) {
 	var g *graph
 	var stack []*cluster
 	classColor := map[string]string{}
@@ -115,7 +115,9 @@ func parseFlowchart(src string) (*graph, error) {
 			if edgeMeta(g, st) {
 				continue
 			}
-			parseChain(g, cur, st)
+			if err := parseChain(g, cur, st, opt); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if g == nil {
@@ -229,24 +231,39 @@ func greyish(c string) bool {
 }
 
 // parseChain reads "A[x] --> B & C -.-> D".
-func parseChain(g *graph, c *cluster, s string) {
+func parseChain(g *graph, c *cluster, s string, opt Options) error {
 	p := &chainParser{g: g, c: c, s: s}
-	left := p.nodeGroup()
+	var incomplete error
+	if opt.Preview {
+		incomplete = fmt.Errorf("incomplete flowchart link")
+		if p.atEdge() {
+			return incomplete
+		}
+	}
+	left := p.nodeGroup(opt.Preview)
 	if len(left) == 0 {
-		return
+		return incomplete
 	}
 	for {
 		p.space()
-		if p.done() {
-			return
+		if p.done() || strings.HasPrefix(p.rest(), "%%") {
+			return nil
 		}
 		e, ok := p.edgeOp()
 		if !ok {
-			return
+			return incomplete
 		}
-		right := p.nodeGroup()
+		p.space()
+		if opt.Preview && (strings.HasPrefix(p.rest(), ":") || strings.HasPrefix(p.rest(), "%") || p.atEdge()) {
+			return incomplete
+		}
+		right := p.nodeGroup(opt.Preview)
 		if len(right) == 0 {
-			return
+			return incomplete
+		}
+		// Check the Cartesian product before allocating any of its edges.
+		if opt.MaxEdges > 0 && len(left) > (opt.MaxEdges-len(g.edges))/len(right) {
+			return errEdges
 		}
 		for _, l := range left {
 			for _, r := range right {
@@ -276,11 +293,14 @@ func (p *chainParser) space() {
 	}
 }
 
-func (p *chainParser) nodeGroup() []string {
+func (p *chainParser) nodeGroup(strict bool) []string {
 	var ids []string
 	for {
 		id := p.nodeRef()
 		if id == "" {
+			if strict {
+				return nil
+			}
 			return ids
 		}
 		ids = append(ids, id)
