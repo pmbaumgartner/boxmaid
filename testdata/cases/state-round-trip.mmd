@@ -1,0 +1,8 @@
+---
+title: Cancel an edit
+---
+stateDiagram-v2
+    [*] --> Editing
+    Editing --> Confirm: Cancel
+    Confirm --> Editing: Keep editing
+    Confirm --> Done: Discard

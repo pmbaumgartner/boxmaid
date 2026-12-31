@@ -19,7 +19,8 @@ type Options struct {
 	// returns the narrowest attempt; compare Picture.W with Width.
 	Width int
 	// ASCII draws with plain ASCII characters only.
-	ASCII bool
+	ASCII  bool
+	Layout Layout
 }
 
 // Role says what a cell is part of, for colouring.
@@ -192,6 +193,9 @@ func Render(src string, opt Options) (*Picture, error) {
 	k, ok := kinds[header]
 	if !ok {
 		return nil, &UnsupportedError{header}
+	}
+	if k.name != "flowchart" && k.name != "state" {
+		opt.Layout = LayoutStandard
 	}
 	p, t, err := k.draw(body, rest, opt)
 	if err != nil {

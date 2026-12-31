@@ -1,0 +1,15 @@
+kind: flowchart
+title: Order tasks
+
+       ┌─────────┐
+       │  Tasks  │
+       └─┬──┬──┬─┘
+         │  │  │
+         │  │  └───────────────────────────────┐
+         │  └───────────────┐                  │
+         │                  │                  │
+Checking inventory  Processing orders  Sending receipts
+         ▼                  ▼                  ▼
+     ┌───────┐        ┌──────────┐         ┌──────┐
+     │ Stock │        │ Shipping │         │ Mail │
+     └───────┘        └──────────┘         └──────┘

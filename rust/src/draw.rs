@@ -10,8 +10,10 @@ use crate::{Options, Picture, Role};
 
 type Pt = (i64, i64);
 
+pub(crate) const WRAPS: [i64; 3] = [28, 20, 14];
+
 /// Lays out and draws g.
-fn layout_graph(g: &Graph, dir: &str, wrap: i64, ascii: bool) -> Picture {
+pub(crate) fn layout_graph(g: &Graph, dir: &str, wrap: i64, ascii: bool) -> Picture {
     let mut root = Level::new(g, ROOT, dir, false, wrap, ascii);
     root.process();
     let mut cv = Canvas::new(root.w + 2, root.h + 2, ascii);
@@ -28,7 +30,7 @@ pub(crate) fn fit_graph(g: &Graph, opt: &Options) -> Picture {
     };
     let mut best: Option<Picture> = None;
     for d in [g.dir.as_str(), alt] {
-        for w in [28, 20, 14] {
+        for w in WRAPS {
             let p = layout_graph(g, d, w, opt.ascii);
             if opt.width == 0 || p.w <= opt.width {
                 return p;

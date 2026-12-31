@@ -151,6 +151,25 @@ frame.render_widget(
 
 See the [runnable Ratatui viewer](rust/examples/ratatui_viewer.rs). Call `render` again when the column budget changes; scrolling a widget does not repeat layout.
 
+## How can I keep return arrows straight?
+
+For small, top-to-bottom flowcharts and state diagrams, **Straight** can widen boxes so each arrow and its label share a column. **Compact** limits how much boxes grow and allows extra bends. Compare the [return arrows](testdata/golden/state-round-trip.straight.txt) and the same three branches in [Straight](testdata/golden/flowchart-fan.straight.txt) and [Compact](testdata/golden/flowchart-fan.compact.txt).
+
+Choose a layout when you call the library. Go uses `LayoutStraight`, `LayoutCompact` or `LayoutStandard`.
+
+```go
+pic, err := boxmaid.RenderWithLayout(src, boxmaid.Options{Width: 80}, boxmaid.LayoutStraight)
+```
+
+Rust uses `Layout::Straight`, `Layout::Compact` or `Layout::Standard`.
+
+```rust
+let opt = boxmaid::Options { width: 80, ascii: false };
+let pic = boxmaid::render_with_layout(src, &opt, boxmaid::Layout::Straight)?;
+```
+
+`Render` and `render` use Standard. Alignment needs Unicode output and a positive width. Nested groups, special shapes and larger graphs use the standard layout. A horizontal diagram keeps its direction when it fits.
+
 ## Which diagrams can I render?
 
 | Family | Mermaid header |

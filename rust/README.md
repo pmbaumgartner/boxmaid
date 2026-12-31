@@ -12,6 +12,13 @@ println!("{}", pic.ansi(&boxmaid::Theme::nord()));
 
 `Picture` contains dimensions, title metadata, and a grid of `Cell`s. Each cell has a semantic `Role`, optional source colour, and emphasis. `Theme::cell_style` resolves those properties for custom adapters.
 
+For small, top-to-bottom flowcharts and state diagrams, try `render_with_layout` with a positive width and Unicode output. `Layout::Straight` can widen boxes to reduce bends. `Layout::Compact` limits that growth. `Layout::Standard` gives the same drawing as `render`. Other diagram types use the standard layout.
+
+```rust
+let opt = boxmaid::Options { width: 80, ascii: false };
+let pic = boxmaid::render_with_layout("stateDiagram-v2\nA --> B: Pause\nB --> A: Resume", &opt, boxmaid::Layout::Straight)?;
+```
+
 ## How do I use it in Ratatui?
 
 Enable the `ratatui` feature and render `&Picture` as a widget, or use `Diagram::new(&pic).theme(...).scroll(x, y)`. Repeat rendering when the column budget changes. See the [viewer example](https://github.com/rickthegreatest/boxmaid/blob/main/rust/examples/ratatui_viewer.rs).

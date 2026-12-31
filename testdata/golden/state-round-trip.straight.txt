@@ -1,0 +1,21 @@
+kind: state
+title: Cancel an edit
+
+         ●
+         │
+         ▼
+ ╭──────────────╮
+ │   Editing    │
+ ╰─┬────────────╯
+   │          ▲
+Cancel  Keep editing
+   ▼          │
+ ╭────────────┴─╮
+ │   Confirm    │
+ ╰───────┬──────╯
+         │
+      Discard
+         ▼
+     ╭──────╮
+     │ Done │
+     ╰──────╯

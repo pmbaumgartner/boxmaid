@@ -23,6 +23,8 @@
 
 use std::collections::HashMap;
 
+pub(crate) mod aligned;
+
 pub(crate) use crate::draw::fit_graph;
 use crate::draw::EndMark;
 use crate::graph::{Edge, Graph, Head, LineStyle, Shape};
@@ -263,6 +265,14 @@ impl<'g> Level<'g> {
     // ---- the whole pass ----
 
     pub fn process(&mut self) {
+        self.prepare(false);
+        self.assign_ports();
+        self.place();
+        self.route(false);
+        self.finish_size();
+    }
+
+    fn prepare(&mut self, align: bool) {
         let g = self.g;
         for id in &g.cl[self.cl].nodes {
             if !g.nodes.contains_key(id) {
@@ -291,12 +301,8 @@ impl<'g> Level<'g> {
         for i in 0..self.items.len() {
             self.size(i);
         }
-        self.make_chains();
+        self.make_chains(align);
         self.order();
-        self.assign_ports();
-        self.place();
-        self.route();
-        self.finish_size();
     }
 
     fn collect_edges(&mut self) {
@@ -591,7 +597,7 @@ impl<'g> Level<'g> {
 
     /// Splits edges into segments between neighbouring ranks, with dummies
     /// (and the label) in between.
-    fn make_chains(&mut self) {
+    fn make_chains(&mut self, align: bool) {
         let lr = self.lr();
         for li in 0..self.edges.len() {
             let (a, b, rev) = (self.edges[li].a, self.edges[li].b, self.edges[li].rev);
@@ -604,7 +610,9 @@ impl<'g> Level<'g> {
                 d.rank = r;
                 if r == label_at && !self.edges[li].label.is_empty() && visible {
                     d.kind = Kind::Label;
-                    d.lines = wrap(&self.edges[li].label, 12.max(self.wrap - 4));
+                    // A single entry label has a whole row to itself.
+                    let entry = align && self.items[a].osize == 1 && self.items[a].rank == self.lo && self.items[a].downs.is_empty();
+                    d.lines = wrap(&self.edges[li].label, if entry { crate::draw::WRAPS[0] } else { 12.max(self.wrap - 4) });
                     (d.w, d.h) = (max_width(&d.lines), d.lines.len() as i64);
                     if lr {
                         d.w += 2;
@@ -976,7 +984,7 @@ impl<'g> Level<'g> {
         }
     }
 
-    fn route(&mut self) {
+    fn route(&mut self, align: bool) {
         self.r_size = HashMap::new();
         for r in self.lo..=self.hi {
             let m = self.rank_items(r).iter().map(|&it| self.items[it].rsize).max().unwrap_or(0);
@@ -1008,7 +1016,7 @@ impl<'g> Level<'g> {
                 }
             }
             let mut bent: Vec<usize> = (0..nets.len()).filter(|&i| nets[i].lo != nets[i].hi).collect();
-            let t = assign_tracks(&mut nets, &mut bent);
+            let t = assign_tracks(&mut nets, &mut bent, align);
             for &n in &bent {
                 for &s in &nets[n].segs {
                     self.tracks.insert(s, nets[n].track);
@@ -1118,7 +1126,7 @@ fn to_axes(lr: bool, it: &mut Item) {
 /// Gives each bent net a track (0 = nearest the upper rank) so that nets on
 /// one track don't overlap, and a net whose riser stands where another net
 /// drops goes above it (so the two never share a line).
-fn assign_tracks(nets: &mut [Net], list: &mut [usize]) -> i64 {
+fn assign_tracks(nets: &mut [Net], list: &mut [usize], align: bool) -> i64 {
     if list.is_empty() {
         return 0;
     }
@@ -1126,7 +1134,16 @@ fn assign_tracks(nets: &mut [Net], list: &mut [usize]) -> i64 {
     let mut above: HashMap<usize, Vec<usize>> = HashMap::new();
     for &a in list.iter() {
         for &b in list.iter() {
-            if a != b && nets[b].drops.contains(&nets[a].src) {
+            // The outer bend goes first for overlapping, parallel runs.
+            // Otherwise the same two paths can cross twice between ranks.
+            let outer = align
+                && nets[a].drops.len() == 1
+                && nets[b].drops.len() == 1
+                && nets[b].lo < nets[a].src
+                && nets[a].src < nets[b].hi
+                && nets[a].lo < nets[b].drops[0]
+                && nets[b].drops[0] < nets[a].hi;
+            if a != b && (outer || nets[b].drops.contains(&nets[a].src)) {
                 above.entry(b).or_default().push(a);
             }
         }

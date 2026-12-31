@@ -18,8 +18,8 @@ import (
 var update = flag.Bool("update", false, "rewrite the golden files")
 
 // goldenText is what a golden file holds for one rendering.
-func goldenText(src string, opt Options) string {
-	p, err := Render(src, opt)
+func goldenText(src string, opt Options, layout Layout) string {
+	p, err := RenderWithLayout(src, opt, layout)
 	if err != nil {
 		return "error: " + err.Error() + "\n"
 	}
@@ -37,11 +37,22 @@ func TestGolden(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, v := range []struct {
+		type variant struct {
 			suffix string
 			opt    Options
-		}{{".txt", Options{Width: 100}}, {".ascii.txt", Options{Width: 80, ASCII: true}}} {
-			got := goldenText(string(src), v.opt)
+			layout Layout
+		}
+		variants := []variant{
+			{".txt", Options{Width: 100}, LayoutStandard},
+			{".ascii.txt", Options{Width: 80, ASCII: true}, LayoutStandard},
+		}
+		if name == "state-round-trip" || name == "flowchart-fan" {
+			variants = append(variants,
+				variant{".straight.txt", Options{Width: 80}, LayoutStraight},
+				variant{".compact.txt", Options{Width: 80}, LayoutCompact})
+		}
+		for _, v := range variants {
+			got := goldenText(string(src), v.opt, v.layout)
 			path := filepath.Join("testdata/golden", name+v.suffix)
 			if *update {
 				if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
@@ -144,4 +155,37 @@ func FuzzFlowchartRender(f *testing.F) {
 			t.Fatalf("invalid picture dimensions: %dx%d, %d rows", pic.W, pic.H, len(pic.Cells))
 		}
 	})
+}
+
+func TestLayoutPreference(t *testing.T) {
+	const src = "---\ntitle: Save\n---\nstateDiagram-v2\nA --> B: Cancel\nB --> A: Continue editing"
+	for _, layout := range []Layout{LayoutStraight, LayoutCompact} {
+		p, err := RenderWithLayout(src, Options{Width: 60}, layout)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := p.String()
+		if p.Title != "Save" || p.Kind != "state" || p.W > 60 || strings.ContainsAny(text, "┼┌┐└┘") ||
+			!strings.Contains(text, "Cancel") || !strings.Contains(text, "Continue editing") || strings.Count(text, "▲") != 1 || strings.Count(text, "▼") != 1 {
+			t.Errorf("layout %d lost a label or bent a return path:\n%s", layout, text)
+		}
+		for _, tc := range []struct {
+			src string
+			opt Options
+		}{
+			{src, Options{}}, {src, Options{Width: 60, ASCII: true}},
+			{"flowchart LR\nA --> B\nB --> A", Options{Width: 60}},
+			{"flowchart TD\nA --> B{Ready?}\nB --> A", Options{Width: 60}},
+			{"stateDiagram-v2\nstate Outer {\nA --> B\nB --> A\n}", Options{Width: 60}},
+		} {
+			want, err := Render(tc.src, tc.opt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := RenderWithLayout(tc.src, tc.opt, layout)
+			if err != nil || got.String() != want.String() {
+				t.Errorf("expected standard layout for %s, got %v (%v)", tc.src, got, err)
+			}
+		}
+	}
 }

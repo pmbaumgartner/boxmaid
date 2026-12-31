@@ -89,6 +89,7 @@ type level struct {
 	items   []*item
 	direct  map[string]*item // node id or child cluster id → item
 	edges   []*ledge
+	segs    []*seg // In chain order, only for aligned placement.
 	ranks   map[int][]*item
 	lo, hi  int // rank range (ports included)
 	ports   []portReq
@@ -158,6 +159,14 @@ func (l *level) climb(c *cluster) (*item, bool, bool) {
 // ---- the whole pass ----
 
 func (l *level) process() {
+	l.prepare(false)
+	l.assignPorts()
+	l.place()
+	l.route(false)
+	l.finishSize()
+}
+
+func (l *level) prepare(align bool) {
 	l.direct = map[string]*item{}
 	for _, id := range l.cl.nodes {
 		n := l.g.nodes[id]
@@ -185,12 +194,8 @@ func (l *level) process() {
 	for _, it := range l.items {
 		l.size(it)
 	}
-	l.makeChains()
+	l.makeChains(align)
 	l.order()
-	l.assignPorts()
-	l.place()
-	l.route()
-	l.finishSize()
 }
 
 func (l *level) collectEdges() {
@@ -492,7 +497,7 @@ func (l *level) nodeBox(it *item) {
 
 // makeChains splits edges into segments between neighbouring ranks, with
 // dummies (and the label) in between.
-func (l *level) makeChains() {
+func (l *level) makeChains(align bool) {
 	for _, le := range l.edges {
 		le.chain = []*item{le.a}
 		labelAt := le.a.rank + 1
@@ -504,7 +509,11 @@ func (l *level) makeChains() {
 			if r == labelAt && len(le.label) > 0 && le.e.style != lineInvisible {
 				d.kind = kLabel
 				d.labelOf = le
-				d.lines = wrap(le.label, max(12, l.wrap-4))
+				budget := max(12, l.wrap-4)
+				if align && le.a.osize == 1 && le.a.rank == l.lo && len(le.a.downs) == 0 {
+					budget = graphWraps[0]
+				}
+				d.lines = wrap(le.label, budget)
 				d.w, d.h = maxWidth(d.lines), len(d.lines)
 				if l.lr() {
 					d.w += 2
@@ -517,6 +526,9 @@ func (l *level) makeChains() {
 		le.chain = append(le.chain, le.b)
 		for i := 0; i+1 < len(le.chain); i++ {
 			s := &seg{le: le, a: le.chain[i], b: le.chain[i+1]}
+			if align {
+				l.segs = append(l.segs, s)
+			}
 			s.a.downs = append(s.a.downs, s)
 			s.b.ups = append(s.b.ups, s)
 		}
@@ -897,7 +909,7 @@ func (l *level) stubs() (a, b, straight int) {
 	return 1, 1, 1
 }
 
-func (l *level) route() {
+func (l *level) route(align bool) {
 	l.rSize = map[int]int{}
 	for r := l.lo; r <= l.hi; r++ {
 		for _, it := range l.ranks[r] {
@@ -934,7 +946,7 @@ func (l *level) route() {
 				bent = append(bent, n)
 			}
 		}
-		t := assignTracks(bent)
+		t := assignTracks(bent, align)
 		for _, n := range bent {
 			for _, s := range n.segs {
 				l.tracks[s] = n.track
@@ -972,14 +984,17 @@ func (l *level) route() {
 // assignTracks gives each bent net a track (0 = nearest the upper rank) so
 // that nets on one track don't overlap, and a net whose riser stands where
 // another net drops goes above it (so the two never share a line).
-func assignTracks(nets []*net) int {
+func assignTracks(nets []*net, align bool) int {
 	if len(nets) == 0 {
 		return 0
 	}
 	above := map[*net][]*net{} // n → nets that must be above n
 	for _, a := range nets {
 		for _, b := range nets {
-			if a != b && slices.Contains(b.drops, a.src) {
+			// Route the outer bend first so parallel runs do not cross twice.
+			outer := align && len(a.drops) == 1 && len(b.drops) == 1 &&
+				b.lo < a.src && a.src < b.hi && a.lo < b.drops[0] && b.drops[0] < a.hi
+			if a != b && (outer || slices.Contains(b.drops, a.src)) {
 				above[b] = append(above[b], a)
 			}
 		}

@@ -238,8 +238,29 @@ static KINDS: LazyLock<BTreeMap<&'static str, (&'static str, Renderer)>> = LazyL
     m
 });
 
+/// Layout for small, flat flowcharts and state diagrams.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Layout {
+    /// Use the same layout as [`render`].
+    #[default]
+    Standard,
+    /// Give labels and their arrows a common column where space allows.
+    Straight,
+    /// Limit box growth, allowing some extra turns.
+    Compact,
+}
+
 /// Parses and draws a diagram.
 pub fn render(src: &str, opt: &Options) -> Result<Picture, Error> {
+    render_with_layout(src, opt, Layout::Standard)
+}
+
+/// Renders with a layout preference for top-to-bottom flowcharts and state diagrams.
+///
+/// Straight and Compact need a positive width and Unicode output. Large graphs,
+/// nested groups, special shapes and other diagram kinds use the standard layout.
+/// Fitting is best-effort. Check [`Picture::w`] against the requested width.
+pub fn render_with_layout(src: &str, opt: &Options, layout: Layout) -> Result<Picture, Error> {
     let (body, title) = clean(src);
     let (header, rest) = detect(&body);
     if header.is_empty() {
@@ -248,7 +269,12 @@ pub fn render(src: &str, opt: &Options) -> Result<Picture, Error> {
     let Some(&(name, draw)) = KINDS.get(header.as_str()) else {
         return Err(Error::Unsupported(header));
     };
-    let (mut p, t) = draw(&body, &rest, opt)?;
+    let (mut p, t) = match (layout, name) {
+        (Layout::Standard, _) => draw(&body, &rest, opt)?,
+        (_, "state") => (layout::aligned::fit(state::parse_state(&rest)?, opt, layout), String::new()),
+        (_, "flowchart") => (layout::aligned::fit(flowchart::parse_flowchart(&body)?, opt, layout), String::new()),
+        _ => draw(&body, &rest, opt)?,
+    };
     p.kind = name.to_string();
     p.title = if title.is_empty() { t } else { title };
     Ok(p)

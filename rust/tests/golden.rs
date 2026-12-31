@@ -6,15 +6,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use boxmaid::{render, Options};
+use boxmaid::{render_with_layout, Layout, Options};
 
 fn testdata() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../testdata")
 }
 
 /// What a golden file holds for one rendering.
-fn golden_text(src: &str, opt: &Options) -> String {
-    match render(src, opt) {
+fn golden_text(src: &str, opt: &Options, layout: Layout) -> String {
+    match render_with_layout(src, opt, layout) {
         Ok(p) => format!("kind: {}\ntitle: {}\n\n{p}\n", p.kind, p.title),
         Err(e) => format!("error: {e}\n"),
     }
@@ -45,13 +45,19 @@ fn golden() {
     for c in &cases {
         let name = c.file_stem().unwrap().to_string_lossy();
         let src = fs::read_to_string(c).unwrap();
-        for (suffix, opt) in [(".txt", Options { width: 100, ascii: false }), (".ascii.txt", Options { width: 80, ascii: true })] {
+        let mut variants =
+            vec![(".txt", Options { width: 100, ascii: false }, Layout::Standard), (".ascii.txt", Options { width: 80, ascii: true }, Layout::Standard)];
+        if matches!(name.as_ref(), "state-round-trip" | "flowchart-fan") {
+            let opt = Options { width: 80, ascii: false };
+            variants.extend([(".straight.txt", opt, Layout::Straight), (".compact.txt", opt, Layout::Compact)]);
+        }
+        for (suffix, opt, layout) in variants {
             let path = testdata().join("golden").join(format!("{name}{suffix}"));
             let Ok(want) = fs::read_to_string(&path) else {
                 failures.push(format!("{}: no golden file (run go test -run Golden -update)", path.display()));
                 continue;
             };
-            let got = golden_text(&src, &opt);
+            let got = golden_text(&src, &opt, layout);
             if got != want {
                 failures.push(format!("{name}{suffix} differs: {}\n--- got\n{got}\n--- want\n{want}", first_difference(&got, &want)));
             }

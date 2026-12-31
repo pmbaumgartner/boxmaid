@@ -1,0 +1,26 @@
+kind: state
+title: Cancel an edit
+
+         *
+         |
+         v
+    +---------+
+    | Editing |
+    +----+----+
+        ^|
+   +----++
+   |    +-----+
+   |          |
+Cancel  Keep editing
+   |          |
+   |  +-------+
+   v  |
++-----+---+
+| Confirm |
++----+----+
+     |
+  Discard
+     v
+ +------+
+ | Done |
+ +------+

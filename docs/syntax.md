@@ -47,7 +47,8 @@ These rules apply to node, edge, message and note text in flowchart, state, clas
 
 `Options.Width` is the number of columns available; `0` means unlimited.
 
-- Graph diagrams (flowchart, state, class, ER, C4, requirement and architecture) wrap node labels at 28 columns, then 20, then 14, in the diagram's own direction. If none of those fit, boxmaid tries the other direction: `LR`/`RL` diagrams are laid out top to bottom, and `TB`/`BT` diagrams left to right, again at 28, 20 and 14. It uses the first layout that fits. If nothing fits, it returns the narrowest layout and does not report an error.
+- In the standard layout, graph diagrams (flowchart, state, class, ER, C4, requirement and architecture) wrap node labels at 28 columns, then 20, then 14, in the diagram's own direction. If none of those fit, boxmaid tries the other direction: `LR`/`RL` diagrams are laid out top to bottom, and `TB`/`BT` diagrams left to right, again at 28, 20 and 14. It uses the first layout that fits. If nothing fits, it returns the narrowest layout and does not report an error.
+- The Go and Rust libraries also support [Straight and Compact](architecture.md#how-do-straight-and-compact-place-arrows) for small top-to-bottom flowcharts and state diagrams.
 - Sequence diagrams wrap message labels at 40, then 28, 20 and 14 columns, and return the narrowest if none fits.
 - Charts and lists (gantt, pie, journey, timeline, mindmap, kanban, quadrant, XY chart, packet, sankey, radar, treemap) size their bars, columns or text to the width.
 - Block diagrams and git graphs are drawn at their natural size.

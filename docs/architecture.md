@@ -41,6 +41,7 @@ The Go implementation stays one cohesive internal package because graph parsers 
 | Dispatch and source cleanup | `internal/renderer/renderer.go` | `rust/src/lib.rs` |
 | Graph nodes, edges, cluster membership | `internal/renderer/graph.go` | `rust/src/graph.rs` |
 | Graph layout, ranking, ordering, placement, routing | `internal/renderer/layout.go` | `rust/src/layout.rs` |
+| Optional arrow alignment | `internal/renderer/aligned.go` | `rust/src/layout/aligned.rs` |
 | Graph drawing and width-fit attempts | `internal/renderer/draw.go`, `canvas.go` | `rust/src/draw.rs`, `canvas.rs` |
 | Diagram syntax and specialized layout | `internal/renderer/flowchart.go`, `sequence.go`, `charts.go`, etc. | Corresponding `rust/src/*.rs` |
 | Labels, graphemes, widths, ASCII | `internal/renderer/text.go`, `width.go`, `asciitext.go` | Corresponding `rust/src/*.rs` |
@@ -65,7 +66,17 @@ The layered layout operates along two axes: flow and cross-flow. Its explicit pa
 
 Nested clusters are laid out recursively and treated as blocks by their parent. Boundary ports connect internal and external routes. Node membership belongs in the graph model, not in the layout passes. `moveNode` / `move_node` updates both the node and its owning cluster.
 
-Width fitting tries label-wrap budgets and alternate directions. Graph fitting intentionally reparses for each attempt because parsing/layout state is mutable. Avoid reusing mutated state between attempts without making that ownership explicit. The first fitting attempt wins; otherwise the narrowest result is returned.
+Standard fitting tries label-wrap budgets and alternate directions. Each attempt builds a fresh layout level from the parsed graph. The first fitting attempt wins. If none fits, the renderer returns the narrowest result.
+
+### How do Straight and Compact place arrows?
+
+The alignment pass handles top-to-bottom flowcharts and state diagrams with up to 20 nodes and 16 solid arrows. It accepts rectangles, rounded boxes and start/end markers. A horizontal direction gets its usual fitting attempts first. The renderer uses standard fitting for nested groups, unsupported shapes or links, ASCII and unlimited width.
+
+The first candidate uses declaration order. Swapping sibling arrows or the two directions of a round trip gives up to 24 orders. Each arrow keeps its endpoints and label. A candidate uses at most 45 items and 60 segments, including the intermediate items on long edges.
+
+Each item has a left and right column. Each segment has two attachment columns. Minimum distances keep boxes and labels apart. The solver aligns segment ends where possible, then shrinks boxes and shortens the remaining bends. The router draws each candidate on the usual canvas.
+
+Candidates must fit and retain every arrowhead. Both layouts prefer fewer crossings. Straight then prefers fewer bends. Compact also weighs box width, height and the length of horizontal runs. When no candidate qualifies, standard fitting handles the original graph.
 
 ## Why is there no class hierarchy?
 

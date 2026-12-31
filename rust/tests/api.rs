@@ -173,3 +173,32 @@ fn ansi_colours() {
     assert_eq!(Theme::default().cell_style(&cell).color, "4");
     assert!(Theme::default().cell_style(&cell).bold);
 }
+
+#[test]
+fn layout_preference() {
+    use boxmaid::{render_with_layout, Layout};
+    let src = "---\ntitle: Save\n---\nstateDiagram-v2\nA --> B: Cancel\nB --> A: Continue editing";
+    let opt = Options { width: 60, ascii: false };
+    for layout in [Layout::Straight, Layout::Compact] {
+        let p = render_with_layout(src, &opt, layout).unwrap();
+        assert_eq!(p.title, "Save");
+        assert_eq!(p.kind, "state");
+        assert!(p.w <= opt.width);
+        let text = p.to_string();
+        missing(&text, &["Cancel", "Continue editing"]);
+        assert!(!text.contains(['┼', '┌', '┐', '└', '┘']), "{text}");
+        assert_eq!(text.matches('▲').count(), 1);
+        assert_eq!(text.matches('▼').count(), 1);
+        for (source, options) in [
+            (src, Options::default()),
+            (src, Options { ascii: true, ..opt }),
+            ("flowchart LR\nA --> B\nB --> A", opt),
+            ("flowchart TD\nA --> B{Ready?}\nB --> A", opt),
+            ("stateDiagram-v2\nstate Outer {\nA --> B\nB --> A\n}", opt),
+        ] {
+            let expected = render(source, &options).unwrap();
+            let actual = render_with_layout(source, &options, layout).unwrap();
+            assert_eq!(actual.to_string(), expected.to_string(), "{source}");
+        }
+    }
+}

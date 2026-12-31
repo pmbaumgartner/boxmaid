@@ -31,6 +31,18 @@ type Options struct {
 	ASCII bool
 }
 
+// Layout selects arrow placement for small, flat flowcharts and state diagrams.
+type Layout uint8
+
+const (
+	// LayoutStandard uses the same layout as Render.
+	LayoutStandard Layout = Layout(renderer.LayoutStandard)
+	// LayoutStraight gives labels and their arrows a common column where space allows.
+	LayoutStraight Layout = Layout(renderer.LayoutStraight)
+	// LayoutCompact limits box growth, allowing some extra turns.
+	LayoutCompact Layout = Layout(renderer.LayoutCompact)
+)
+
 // Role says what a cell is part of, for colouring.
 type Role uint8
 
@@ -93,7 +105,15 @@ var ErrInvalidUTF8 = renderer.ErrInvalidUTF8
 // fits, the narrowest drawing is returned. Unknown statements within a
 // supported diagram may be skipped; success is not syntax validation.
 func Render(src string, opt Options) (*Picture, error) {
-	p, err := renderer.Render(src, renderer.Options{Width: opt.Width, ASCII: opt.ASCII})
+	return RenderWithLayout(src, opt, LayoutStandard)
+}
+
+// RenderWithLayout selects a layout for top-to-bottom flowcharts and state diagrams.
+// Straight and Compact need a positive width and Unicode output. Large graphs,
+// nested groups, special shapes and other diagram kinds use the standard layout.
+// Fitting is best-effort. Check Picture.W against the requested width.
+func RenderWithLayout(src string, opt Options, layout Layout) (*Picture, error) {
+	p, err := renderer.Render(src, renderer.Options{Width: opt.Width, ASCII: opt.ASCII, Layout: renderer.Layout(layout)})
 	if err != nil {
 		switch err {
 		case renderer.ErrEmpty:
